@@ -48,6 +48,10 @@ public class HttpClientUtil {
             return new HttpHead(getUrlWithParams(requestAction));
         } else if (requestAction.getMode() == HttpMode.GET && (requestAction.getRequestBody() == null || requestAction.getRequestBody().isEmpty())) {
             return new HttpGet(getUrlWithParams(requestAction));
+        } else if (requestAction.getMode() == HttpMode.DELETE
+                && (requestAction.getRequestBody() == null || requestAction.getRequestBody().isEmpty())
+                && requestAction.getParams().isEmpty()) {
+            return new HttpDelete(requestAction.getUrl().toString());
         }
 
         //with entity
