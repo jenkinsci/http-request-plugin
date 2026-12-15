@@ -829,6 +829,48 @@ class HttpRequestStepTest extends HttpRequestTestBase {
         j.assertLogContains("Proxy authentication 'invalid' doesn't exist anymore or is not a username/password credential type", run);
     }
 
+    @Issue("JENKINS-47356")
+    @Test
+    void deleteWithoutBodyDoesNotSendContentType() throws Exception {
+        registerContentTypeRequestChecker(MimeType.NOT_SET, HttpMode.DELETE, ALL_IS_WELL);
+
+        WorkflowJob proj = j.jenkins.createProject(WorkflowJob.class, "deleteNoBody");
+        proj.setDefinition(new CpsFlowDefinition(
+                "def response = httpRequest url:'" + baseURL() + "/incoming_NOT_SET',\n" +
+                        "    httpMode: 'DELETE',\n" +
+                        "    consoleLogResponseBody: true\n" +
+                        "println('Status: ' + response.getStatus())\n",
+                true));
+
+        WorkflowRun run = proj.scheduleBuild2(0).get();
+
+        j.assertBuildStatusSuccess(run);
+        j.assertLogContains(ALL_IS_WELL, run);
+        j.assertLogContains("Success: Status code 200 is in the accepted range: 100:399", run);
+    }
+
+    @Issue("JENKINS-47356")
+    @Test
+    void deleteWithBodySendsContentType() throws Exception {
+        registerContentTypeRequestChecker(MimeType.APPLICATION_JSON, HttpMode.DELETE, null);
+
+        WorkflowJob proj = j.jenkins.createProject(WorkflowJob.class, "deleteWithBody");
+        proj.setDefinition(new CpsFlowDefinition(
+                "def response = httpRequest url:'" + baseURL() + "/incoming_APPLICATION_JSON',\n" +
+                        "    httpMode: 'DELETE',\n" +
+                        "    contentType: 'APPLICATION_JSON',\n" +
+                        "    requestBody: '{\"id\":1}',\n" +
+                        "    consoleLogResponseBody: true\n" +
+                        "println('Status: ' + response.getStatus())\n",
+                true));
+
+        WorkflowRun run = proj.scheduleBuild2(0).get();
+
+        j.assertBuildStatusSuccess(run);
+        j.assertLogContains("{\"id\":1}", run);
+        j.assertLogContains("Success: Status code 200 is in the accepted range: 100:399", run);
+    }
+
     private static File newFolder(File root, String... subDirs) throws IOException {
         String subFolder = String.join("/", subDirs);
         File result = new File(root, subFolder);
