@@ -21,6 +21,7 @@ import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.QueryParameter;
+import org.kohsuke.stapler.verb.POST;
 
 import hudson.Extension;
 import hudson.FilePath;
@@ -365,11 +366,13 @@ public final class HttpRequestStep extends Step {
             return items;
         }
 
+        @POST
         public ListBoxModel doFillAuthenticationItems(@AncestorInPath Item project,
                                                       @QueryParameter String url) {
             return HttpRequest.DescriptorImpl.fillAuthenticationItems(project, url);
         }
 
+        @POST
         public ListBoxModel doFillProxyAuthenticationItems(@AncestorInPath Item project,
                                                            @QueryParameter String url) {
             return HttpRequest.DescriptorImpl.fillAuthenticationItems(project, url);
