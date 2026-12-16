@@ -206,9 +206,11 @@ You can send a request with http proxy authenticate
 
 [source,groovy]
 ----
-def response = httpRequest proxyAuthentication: Basic, 'http://proxy.local',
-               responseHandle: 'NONE', url: 'https://api.github.com/orgs/${orgName}'
+def response = httpRequest httpProxy: 'http://proxy.local', proxyAuthentication: 'proxy-credentials-id',
+                           responseHandle: 'NONE', url: 'https://api.github.com/orgs/${orgName}'
 ----
+
+`proxyAuthentication` is the ID of a "Username with password" credential. It is only used when `httpProxy` is set, and the login is given here, not in the proxy address.
 
 You can send a request with accepted response codes
 
