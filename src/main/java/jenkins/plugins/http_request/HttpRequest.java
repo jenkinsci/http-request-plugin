@@ -15,6 +15,7 @@ import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.QueryParameter;
+import org.kohsuke.stapler.verb.POST;
 
 import com.cloudbees.plugins.credentials.common.AbstractIdCredentialsListBoxModel;
 import com.cloudbees.plugins.credentials.common.StandardCredentials;
@@ -511,11 +512,13 @@ public class HttpRequest extends Builder {
             return MimeType.getContentTypeFillItems();
         }
 
+        @POST
         public ListBoxModel doFillAuthenticationItems(@AncestorInPath Item project,
                                                       @QueryParameter String url) {
             return fillAuthenticationItems(project, url);
         }
 
+        @POST
         public ListBoxModel doFillProxyAuthenticationItems(@AncestorInPath Item project,
                                                            @QueryParameter String url) {
             if (project == null || !project.hasPermission(Item.CONFIGURE)) {
