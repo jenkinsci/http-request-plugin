@@ -521,6 +521,10 @@ public class HttpRequest extends Builder {
         @POST
         public ListBoxModel doFillProxyAuthenticationItems(@AncestorInPath Item project,
                                                            @QueryParameter String url) {
+            return fillProxyAuthenticationItems(project, url);
+        }
+
+        public static ListBoxModel fillProxyAuthenticationItems(Item project, String url) {
             if (project == null || !project.hasPermission(Item.CONFIGURE)) {
                 return new StandardListBoxModel();
             } else {
