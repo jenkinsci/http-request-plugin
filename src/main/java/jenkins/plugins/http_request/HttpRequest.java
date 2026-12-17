@@ -74,6 +74,7 @@ public class HttpRequest extends Builder {
     private String multipartName              = DescriptorImpl.multipartName;
     private Boolean wrapAsMultipart           = DescriptorImpl.wrapAsMultipart;
     private Boolean useSystemProperties       = DescriptorImpl.useSystemProperties;
+    private boolean useEnvironmentProxy;
     private boolean useNtlm                   = DescriptorImpl.useNtlm;
     private List<HttpRequestNameValuePair> customHeaders = DescriptorImpl.customHeaders;
     private List<HttpRequestFormDataPart> formData = DescriptorImpl.formData;
@@ -235,6 +236,15 @@ public class HttpRequest extends Builder {
 
     public Boolean getUseSystemProperties() {
         return useSystemProperties;
+    }
+
+    public boolean isUseEnvironmentProxy() {
+        return useEnvironmentProxy;
+    }
+
+    @DataBoundSetter
+    public void setUseEnvironmentProxy(boolean useEnvironmentProxy) {
+        this.useEnvironmentProxy = useEnvironmentProxy;
     }
 
     @DataBoundSetter

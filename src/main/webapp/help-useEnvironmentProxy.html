@@ -1,0 +1,8 @@
+<div>
+    Read HTTP_PROXY, HTTPS_PROXY, and NO_PROXY from the environment of the Jenkins process that runs the request.
+    An agent runs the request when a launcher is available. Otherwise, a Pipeline request runs on the controller.
+    Set these variables before starting that process.
+    An explicit HTTP proxy takes priority. Otherwise, a matching NO_PROXY entry sends the request directly.
+    A scheme-specific environment proxy comes next, followed by JVM proxy settings if enabled.
+    This option is off by default.
+</div>
