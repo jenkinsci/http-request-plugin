@@ -212,6 +212,13 @@ def response = httpRequest httpProxy: 'http://proxy.local', proxyAuthentication:
 
 `proxyAuthentication` is the ID of a "Username with password" credential. It is only used when `httpProxy` is set, and the login is given here, not in the proxy address.
 
+Set `useEnvironmentProxy: true` in Pipeline or enable *Use proxy environment variables* in a Freestyle job to read `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` from the Jenkins process that executes the request.
+Set the variables before starting the agent, or set them on the controller for a Pipeline request without an agent. Uppercase names take precedence over lowercase aliases.
+
+An explicit `httpProxy` takes priority. Otherwise, matching `NO_PROXY` entries send the request directly. The proxy for the URL scheme comes next, followed by JVM proxy settings if `useSystemProperties` is enabled. Environment proxies accept HTTP proxy URLs or host and port values. Use explicit `httpProxy` and `proxyAuthentication` for authenticated proxies.
+
+`NO_PROXY` accepts comma-separated host names, domain suffixes, and IP literals. Add a port to limit an entry to that port, or use `*` to bypass every destination.
+
 You can send a request with accepted response codes
 
 [source,groovy]

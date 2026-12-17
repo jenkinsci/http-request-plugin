@@ -7,6 +7,7 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.io.Serial;
 import java.net.ConnectException;
+import java.net.ProxySelector;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.net.URI;
@@ -78,6 +79,7 @@ import jenkins.plugins.http_request.auth.CertificateAuthentication;
 import jenkins.plugins.http_request.auth.CredentialBasicAuthentication;
 import jenkins.plugins.http_request.auth.CredentialNtlmAuthentication;
 import jenkins.plugins.http_request.util.BackWardCompatibleRedirectStrategy;
+import jenkins.plugins.http_request.util.EnvironmentProxyRoutePlanner;
 import jenkins.plugins.http_request.util.HttpClientUtil;
 import jenkins.plugins.http_request.util.HttpRequestFormDataPart;
 import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
@@ -107,6 +109,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 
     private final boolean useNtlm;
     private final boolean useSystemProperties;
+    private final boolean useEnvironmentProxy;
     private final String validResponseCodes;
     private final String validResponseContent;
     private final FilePath outputFile;
@@ -138,7 +141,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                     http.getHttpProxy(), http.getProxyAuthentication(),
                     body, headers, http.getTimeout(),
                     uploadFile, http.getMultipartName(), http.getWrapAsMultipart(),
-                    http.getAuthentication(), http.isUseNtlm(), http.getUseSystemProperties(),
+                    http.getAuthentication(), http.isUseNtlm(), http.getUseSystemProperties(), http.isUseEnvironmentProxy(),
                     formData,
 
                     http.getValidResponseCodes(), http.getValidResponseContent(),
@@ -169,7 +172,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                 step.getHttpProxy(), step.getProxyAuthentication(),
                 step.getRequestBody(), headers, step.getTimeout(),
                 uploadFile, step.getMultipartName(), step.isWrapAsMultipart(),
-                step.getAuthentication(), step.isUseNtlm(), step.getUseSystemProperties(),
+                step.getAuthentication(), step.isUseNtlm(), step.getUseSystemProperties(), step.isUseEnvironmentProxy(),
                 formData,
 
                 step.getValidResponseCodes(), step.getValidResponseContent(),
@@ -183,7 +186,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             String httpProxy, String proxyAuthentication, String body,
             List<HttpRequestNameValuePair> headers, Integer timeout,
             FilePath uploadFile, String multipartName, boolean wrapAsMultipart,
-            String authentication, boolean useNtlm, boolean useSystemProperties,
+            String authentication, boolean useNtlm, boolean useSystemProperties, boolean useEnvironmentProxy,
             List<HttpRequestFormDataPart> formData,
 
             String validResponseCodes, String validResponseContent,
@@ -281,6 +284,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         this.multipartName = multipartName;
         this.wrapAsMultipart = wrapAsMultipart;
         this.useSystemProperties = useSystemProperties;
+        this.useEnvironmentProxy = useEnvironmentProxy;
         this.validResponseCodes = validResponseCodes;
         this.validResponseContent = validResponseContent != null ? validResponseContent : "";
         this.consoleLogResponseBody = Boolean.TRUE.equals(consoleLogResponseBody);
@@ -334,6 +338,9 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             configureTimeoutAndSsl(clientBuilder);
             if (this.httpProxy != null) {
                 clientBuilder.setProxy(this.httpProxy);
+            } else if (useEnvironmentProxy) {
+                clientBuilder.setRoutePlanner(new EnvironmentProxyRoutePlanner(
+                        System.getenv(), useSystemProperties ? ProxySelector.getDefault() : null));
             }
 
             HttpClientUtil clientUtil = new HttpClientUtil();

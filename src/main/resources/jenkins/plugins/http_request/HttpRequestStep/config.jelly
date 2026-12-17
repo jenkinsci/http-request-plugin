@@ -68,6 +68,10 @@
         <f:entry field="useSystemProperties" title="Use system properties" help="/plugin/http_request/use-system-properties.html">
             <f:booleanRadio />
         </f:entry>
+        <f:entry field="useEnvironmentProxy" title="Use proxy environment variables"
+                 help="/plugin/http_request/help-useEnvironmentProxy.html">
+            <f:checkbox />
+        </f:entry>
         <f:entry title="Custom headers">
             <f:repeatableProperty field="customHeaders" />
         </f:entry>

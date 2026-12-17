@@ -65,6 +65,7 @@ public final class HttpRequestStep extends Step {
     private String multipartName              = DescriptorImpl.multipartName;
     private boolean wrapAsMultipart           = DescriptorImpl.wrapAsMultipart;
     private Boolean useSystemProperties       = DescriptorImpl.useSystemProperties;
+    private boolean useEnvironmentProxy;
     private boolean useNtlm                   = DescriptorImpl.useNtlm;
     private List<HttpRequestNameValuePair> customHeaders = DescriptorImpl.customHeaders;
     private List<HttpRequestFormDataPart> formData = DescriptorImpl.formData;
@@ -214,6 +215,15 @@ public final class HttpRequestStep extends Step {
 
     public Boolean getUseSystemProperties() {
         return useSystemProperties;
+    }
+
+    public boolean isUseEnvironmentProxy() {
+        return useEnvironmentProxy;
+    }
+
+    @DataBoundSetter
+    public void setUseEnvironmentProxy(boolean useEnvironmentProxy) {
+        this.useEnvironmentProxy = useEnvironmentProxy;
     }
 
     @DataBoundSetter

@@ -22,6 +22,10 @@
         <f:entry field="useSystemProperties" title="Use system properties" help="/plugin/http_request/use-system-properties.html">
             <f:booleanRadio />
         </f:entry>
+        <f:entry field="useEnvironmentProxy" title="Use proxy environment variables"
+                 help="/plugin/http_request/help-useEnvironmentProxy.html">
+            <f:checkbox />
+        </f:entry>
         <f:section title="Headers">
             <f:entry field="acceptType" title="Accept" help="/plugin/http_request/help-acceptType.html">
                 <f:select />
