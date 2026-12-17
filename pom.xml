@@ -107,6 +107,12 @@ THE SOFTWARE.
 			<optional>true</optional>
 		</dependency>
 
+		<dependency>
+			<groupId>org.jenkins-ci.plugins.workflow</groupId>
+			<artifactId>workflow-api</artifactId>
+			<optional>true</optional>
+		</dependency>
+
 		<!-- Test framework -->
 		<dependency>
 			<groupId>org.jenkins-ci.plugins.workflow</groupId>

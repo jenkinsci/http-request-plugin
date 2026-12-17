@@ -29,6 +29,9 @@ import org.eclipse.jetty.server.Request;
 import org.eclipse.jetty.server.Response;
 import org.eclipse.jetty.util.Callback;
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition;
+import org.jenkinsci.plugins.workflow.graph.FlowNode;
+import org.jenkinsci.plugins.workflow.graph.StepNode;
+import org.jenkinsci.plugins.workflow.graphanalysis.DepthFirstScanner;
 import org.jenkinsci.plugins.workflow.job.WorkflowJob;
 import org.jenkinsci.plugins.workflow.job.WorkflowRun;
 import org.junit.jupiter.api.Test;
@@ -72,6 +75,28 @@ class HttpRequestStepTest extends HttpRequestTestBase {
         j.assertLogContains("Status: 200",run);
         j.assertLogContains("Response: "+ ALL_IS_WELL,run);
         j.assertLogContains("Success: Status code 200 is in the accepted range: 100:399", run);
+    }
+
+    @Test
+    void displaysAnOptionalLabelOnThePipelineNode() throws Exception {
+        registerRequestChecker(HttpMode.GET);
+        String url = baseURL() + "/doGET";
+        WorkflowJob project = j.jenkins.createProject(WorkflowJob.class, "labels");
+        project.setDefinition(new CpsFlowDefinition(
+                "httpRequest url: '" + url + "', label: '  Check service health  '\n"
+                        + "httpRequest url: '" + url + "', label: '   '\n"
+                        + "httpRequest url: '" + url + "'",
+                true));
+
+        WorkflowRun run = j.buildAndAssertSuccess(project);
+        List<String> displayNames = new DepthFirstScanner().allNodes(run.getExecution()).stream()
+                .filter(node -> node instanceof StepNode step
+                        && step.getDescriptor() instanceof HttpRequestStep.DescriptorImpl)
+                .map(FlowNode::getDisplayName)
+                .sorted()
+                .toList();
+        String defaultName = j.jenkins.getDescriptorByType(HttpRequestStep.DescriptorImpl.class).getDisplayName();
+        assertEquals(List.of("Check service health", defaultName, defaultName), displayNames);
     }
 
     @Test
