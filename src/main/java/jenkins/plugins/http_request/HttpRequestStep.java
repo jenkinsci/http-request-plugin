@@ -2,6 +2,7 @@ package jenkins.plugins.http_request;
 
 import java.io.IOException;
 import java.io.Serial;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -12,6 +13,7 @@ import java.util.Set;
 import edu.umd.cs.findbugs.annotations.NonNull;
 
 import org.apache.hc.core5.http.HttpHeaders;
+import org.apache.hc.core5.net.URIBuilder;
 import org.jenkinsci.plugins.workflow.actions.LabelAction;
 import org.jenkinsci.plugins.workflow.graph.FlowNode;
 import org.jenkinsci.plugins.workflow.steps.Step;
@@ -39,6 +41,7 @@ import hudson.util.ListBoxModel;
 import jenkins.plugins.http_request.util.HttpRequestCredentialHeader;
 import jenkins.plugins.http_request.util.HttpRequestFormDataPart;
 import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
+import jenkins.plugins.http_request.util.HttpRequestQueryParameter;
 
 /**
  * @author Martin d'Anjou
@@ -49,6 +52,7 @@ public final class HttpRequestStep extends Step {
 
     private final @NonNull String url;
     private String label;
+    private List<HttpRequestQueryParameter> queryParameters = Collections.emptyList();
     private boolean ignoreSslErrors = DescriptorImpl.ignoreSslErrors;
     private HttpMode httpMode                 = DescriptorImpl.httpMode;
     private String httpProxy                  = DescriptorImpl.httpProxy;
@@ -71,6 +75,7 @@ public final class HttpRequestStep extends Step {
     private List<HttpRequestCredentialHeader> credentialHeaders = Collections.emptyList();
     private List<HttpRequestFormDataPart> formData = DescriptorImpl.formData;
     private String outputFile = DescriptorImpl.outputFile;
+    private boolean writeOutputFileOnInvalidStatus;
     private ResponseHandle responseHandle = DescriptorImpl.responseHandle;
 
     @DataBoundConstructor
@@ -90,6 +95,15 @@ public final class HttpRequestStep extends Step {
     @DataBoundSetter
     public void setLabel(String label) {
         this.label = Util.fixEmptyAndTrim(label);
+    }
+
+    public List<HttpRequestQueryParameter> getQueryParameters() {
+        return queryParameters;
+    }
+
+    @DataBoundSetter
+    public void setQueryParameters(List<HttpRequestQueryParameter> queryParameters) {
+        this.queryParameters = queryParameters == null ? Collections.emptyList() : List.copyOf(queryParameters);
     }
 
     public boolean isIgnoreSslErrors() {
@@ -254,6 +268,15 @@ public final class HttpRequestStep extends Step {
         this.outputFile = outputFile;
     }
 
+    public boolean isWriteOutputFileOnInvalidStatus() {
+        return writeOutputFileOnInvalidStatus;
+    }
+
+    @DataBoundSetter
+    public void setWriteOutputFileOnInvalidStatus(boolean writeOutputFileOnInvalidStatus) {
+        this.writeOutputFileOnInvalidStatus = writeOutputFileOnInvalidStatus;
+    }
+
     public ResponseHandle getResponseHandle() {
         return responseHandle;
     }
@@ -313,6 +336,34 @@ public final class HttpRequestStep extends Step {
     @Override
     public DescriptorImpl getDescriptor() {
         return (DescriptorImpl) super.getDescriptor();
+    }
+
+    String resolveUrl() throws URISyntaxException {
+        if (queryParameters == null || queryParameters.isEmpty()) {
+            return url;
+        }
+
+        // Encode only the additions so the existing query keeps its original escaping.
+        URIBuilder additionalQuery = new URIBuilder();
+        for (HttpRequestQueryParameter parameter : queryParameters) {
+            additionalQuery.addParameter(parameter.getName(), parameter.getValue());
+        }
+        String encodedQuery = additionalQuery.build().getRawQuery();
+
+        int fragmentStart = url.indexOf('#');
+        if (fragmentStart < 0) {
+            fragmentStart = url.length();
+        }
+        int queryStart = url.indexOf('?');
+        String separator;
+        if (queryStart < 0 || queryStart > fragmentStart) {
+            separator = "?";
+        } else if (queryStart == fragmentStart - 1 || url.charAt(fragmentStart - 1) == '&') {
+            separator = "";
+        } else {
+            separator = "&";
+        }
+        return url.substring(0, fragmentStart) + separator + encodedQuery + url.substring(fragmentStart);
     }
 
     List<HttpRequestNameValuePair> resolveHeaders() {

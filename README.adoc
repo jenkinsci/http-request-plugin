@@ -76,13 +76,15 @@ version, these features are available programmatically.
 
 === Pipeline features
 
-In a Pipeline job, you have total control over how the url is formed. Suppose you have a build 
-parameter called "`param1`", you can pass it to the HTTP request programmatically like so:
+Use `queryParameters` to pass build parameters or other dynamic values. The step URL-encodes each name and value and appends them to any query already in the URL.
 
 [source,groovy]
 ----
-httpRequest "http://httpbin.org/response-headers?param1=${param1}"
+httpRequest url: 'https://httpbin.org/get?format=json',
+    queryParameters: [[name: 'search', value: params.SEARCH], [name: 'verbose']]
 ----
+
+Repeat a name in multiple entries to send more than one value. An entry with no `value` is sent as `verbose` in this example.
 
 If you wish to save the response to a file, you need to grab a workspace. You can do this with a 
 `node` Pipeline step. For example:
@@ -94,6 +96,9 @@ node() {
     writeFile file: 'response.txt', text: response.content
 }
 ----
+
+To save a response whose HTTP status is rejected, set `writeOutputFileOnInvalidStatus: true` alongside `outputFile`.
+The step still fails with the status error.
 
 Use `credentialHeaders` to set Pipeline request headers from Jenkins Secret text credentials.
 Specify the credential ID and, if the API requires one, a literal prefix including its trailing space.
@@ -146,11 +151,14 @@ httpRequest acceptType: 'APPLICATION_JSON', contentType: 'APPLICATION_JSON',
 ----
 
 
-You can also set custom headers:
+Use `customHeaders` to set request headers. Each entry has a `name` and a `value`, and either can be a Pipeline variable.
 
 [source,groovy]
 ----
-def response = httpRequest customHeaders: [[name: 'foo', value: 'bar']]
+def headerName = 'X-Request-ID'
+def requestId = env.BUILD_TAG
+def response = httpRequest url: 'https://example.com/api',
+    customHeaders: [[name: headerName, value: requestId]]
 ----
 
 You can also set custom headers with mask set true:

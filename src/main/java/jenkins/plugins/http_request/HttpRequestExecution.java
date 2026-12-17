@@ -11,6 +11,7 @@ import java.net.ConnectException;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
@@ -122,6 +123,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
     private final String validResponseCodes;
     private final String validResponseContent;
     private final FilePath outputFile;
+    private final boolean writeOutputFileOnInvalidStatus;
     private final int timeout;
     private final boolean consoleLogResponseBody;
     private final ResponseHandle responseHandle;
@@ -154,7 +156,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                     formData,
 
                     http.getValidResponseCodes(), http.getValidResponseContent(),
-                    http.getConsoleLogResponseBody(), outputFile,
+                    http.getConsoleLogResponseBody(), outputFile, http.isWriteOutputFileOnInvalidStatus(),
                     ResponseHandle.NONE,
 
                     project,
@@ -166,7 +168,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
     }
 
     static HttpRequestExecution from(HttpRequestStep step, TaskListener taskListener, Execution execution)
-            throws IOException, InterruptedException {
+            throws IOException, InterruptedException, URISyntaxException {
         List<HttpRequestNameValuePair> headers = step.resolveHeaders();
         FilePath outputFile = execution.resolveOutputFile();
         FilePath uploadFile = execution.resolveUploadFile();
@@ -178,7 +180,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         List<ResolvedCredentialHeader> credentialHeaders = resolveCredentialHeaders(step, headers, run);
 
         return new HttpRequestExecution(
-                step.getUrl(), step.getHttpMode(), step.isIgnoreSslErrors(),
+                step.resolveUrl(), step.getHttpMode(), step.isIgnoreSslErrors(),
                 step.getHttpProxy(), step.getProxyAuthentication(),
                 step.getRequestBody(), headers, credentialHeaders, step.getTimeout(),
                 uploadFile, step.getMultipartName(), step.isWrapAsMultipart(),
@@ -186,7 +188,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                 formData,
 
                 step.getValidResponseCodes(), step.getValidResponseContent(),
-                step.getConsoleLogResponseBody(), outputFile,
+                step.getConsoleLogResponseBody(), outputFile, step.isWriteOutputFileOnInvalidStatus(),
                 step.getResponseHandle(),
                 project, run, taskListener.getLogger());
     }
@@ -248,7 +250,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             List<HttpRequestFormDataPart> formData,
 
             String validResponseCodes, String validResponseContent,
-            Boolean consoleLogResponseBody, FilePath outputFile,
+            Boolean consoleLogResponseBody, FilePath outputFile, boolean writeOutputFileOnInvalidStatus,
             ResponseHandle responseHandle,
 
             Item project, Run<?, ?> run, PrintStream logger
@@ -349,6 +351,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         this.responseHandle = this.consoleLogResponseBody || !this.validResponseContent.isEmpty() ?
                 ResponseHandle.STRING : responseHandle;
         this.outputFile = outputFile;
+        this.writeOutputFileOnInvalidStatus = writeOutputFileOnInvalidStatus;
 
         this.localLogger = logger;
         this.remoteLogger = new RemoteOutputStream(new CloseProofOutputStream(logger));
@@ -573,7 +576,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         }
     }
 
-    private void responseCodeIsValid(ResponseContentSupplier response) throws AbortException {
+    private void responseCodeIsValid(ResponseContentSupplier response) throws AbortException, InterruptedException {
         List<IntStream> ranges = DescriptorImpl.parseToRange(validResponseCodes);
         for (IntStream range : ranges) {
             if (range.anyMatch(status -> status == response.getStatus())) {
@@ -581,8 +584,18 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                 return;
             }
         }
-        // Log response body to help debug errors from REST APIs (only if not already logged)
-        if (!consoleLogResponseBody) {
+        AbortException statusFailure = new AbortException("Fail: Status code " + response.getStatus()
+                + " is not in the accepted range: " + validResponseCodes + " while calling " + url);
+        if (writeOutputFileOnInvalidStatus && outputFile != null) {
+            // Save the stream before fallback logging can consume it.
+            try {
+                saveResponseBody(response);
+            } catch (IOException e) {
+                logger().println("Unable to save response body to " + outputFile + ": " + e.getMessage());
+                statusFailure.addSuppressed(e);
+            }
+        } else if (!consoleLogResponseBody) {
+            // Log the body to help debug REST API errors when it was not already logged.
             try {
                 String content = response.getContent();
                 if (content != null && !content.isEmpty()) {
@@ -593,7 +606,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                 logger().println("Unable to read response body: " + e.getMessage());
             }
         }
-        throw new AbortException("Fail: Status code " + response.getStatus() + " is not in the accepted range: " + validResponseCodes + " while calling " + url);
+        throw statusFailure;
     }
 
     private void processResponse(ResponseContentSupplier response) throws IOException, InterruptedException {
@@ -612,25 +625,20 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             }
         }
 
-        //save file
-        if (outputFile == null) {
-            return;
+        if (outputFile != null) {
+            saveResponseBody(response);
         }
-        logger().println("Saving response body to " + outputFile);
+    }
 
-        InputStream in = response.getContentStream();
-        if (in == null) {
-            return;
-        }
-        OutputStream out = null;
-        try {
-            out = outputFile.write();
-            IOUtils.copy(in, out);
-        } finally {
-            if (out != null) {
-                out.close();
+    private void saveResponseBody(ResponseContentSupplier response) throws IOException, InterruptedException {
+        logger().println("Saving response body to " + outputFile);
+        try (InputStream in = response.getContentStream()) {
+            if (in == null) {
+                return;
             }
-            in.close();
+            try (OutputStream out = outputFile.write()) {
+                IOUtils.copy(in, out);
+            }
         }
     }
 
