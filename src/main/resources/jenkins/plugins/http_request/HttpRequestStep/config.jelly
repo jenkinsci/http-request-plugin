@@ -41,6 +41,10 @@
         <f:entry field="outputFile" title="Output response to file" help="/plugin/http_request/help-outputFile.html">
              <f:textbox />
         </f:entry>
+        <f:entry field="writeOutputFileOnInvalidStatus" title="Save response to file on rejected status"
+                 help="/plugin/http_request/help-writeOutputFileOnInvalidStatus.html">
+            <f:checkbox />
+        </f:entry>
         <f:entry field="consoleLogResponseBody" title="Response body in console?" help="/plugin/http_request/help-consoleLogResponseBody.html">
             <f:booleanRadio />
         </f:entry>

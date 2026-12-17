@@ -73,6 +73,7 @@ public final class HttpRequestStep extends Step {
     private List<HttpRequestNameValuePair> customHeaders = DescriptorImpl.customHeaders;
     private List<HttpRequestFormDataPart> formData = DescriptorImpl.formData;
     private String outputFile = DescriptorImpl.outputFile;
+    private boolean writeOutputFileOnInvalidStatus;
     private ResponseHandle responseHandle = DescriptorImpl.responseHandle;
 
     @DataBoundConstructor
@@ -254,6 +255,15 @@ public final class HttpRequestStep extends Step {
     @DataBoundSetter
     public void setOutputFile(String outputFile) {
         this.outputFile = outputFile;
+    }
+
+    public boolean isWriteOutputFileOnInvalidStatus() {
+        return writeOutputFileOnInvalidStatus;
+    }
+
+    @DataBoundSetter
+    public void setWriteOutputFileOnInvalidStatus(boolean writeOutputFileOnInvalidStatus) {
+        this.writeOutputFileOnInvalidStatus = writeOutputFileOnInvalidStatus;
     }
 
     public ResponseHandle getResponseHandle() {
