@@ -95,6 +95,17 @@ node() {
 }
 ----
 
+Use `credentialHeaders` to set Pipeline request headers from Jenkins Secret text credentials.
+Specify the credential ID and, if the API requires one, a literal prefix including its trailing space.
+
+[source,groovy]
+----
+httpRequest url: 'https://example.com/api',
+    credentialHeaders: [[name: 'Authorization', credentialsId: 'api-token', prefix: 'Bearer ']]
+----
+
+The plugin masks credential values in the build log. It does not forward the credential header to a different origin on redirects.
+
 You can access the response status code, content and headers programmatically:
 
 [source,groovy]

@@ -36,6 +36,7 @@ import hudson.remoting.VirtualChannel;
 import hudson.util.FormValidation;
 import hudson.util.ListBoxModel;
 
+import jenkins.plugins.http_request.util.HttpRequestCredentialHeader;
 import jenkins.plugins.http_request.util.HttpRequestFormDataPart;
 import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
 
@@ -67,6 +68,7 @@ public final class HttpRequestStep extends Step {
     private Boolean useSystemProperties       = DescriptorImpl.useSystemProperties;
     private boolean useNtlm                   = DescriptorImpl.useNtlm;
     private List<HttpRequestNameValuePair> customHeaders = DescriptorImpl.customHeaders;
+    private List<HttpRequestCredentialHeader> credentialHeaders = Collections.emptyList();
     private List<HttpRequestFormDataPart> formData = DescriptorImpl.formData;
     private String outputFile = DescriptorImpl.outputFile;
     private ResponseHandle responseHandle = DescriptorImpl.responseHandle;
@@ -223,6 +225,15 @@ public final class HttpRequestStep extends Step {
 
     public List<HttpRequestNameValuePair> getCustomHeaders() {
         return customHeaders;
+    }
+
+    public List<HttpRequestCredentialHeader> getCredentialHeaders() {
+        return credentialHeaders;
+    }
+
+    @DataBoundSetter
+    public void setCredentialHeaders(List<HttpRequestCredentialHeader> credentialHeaders) {
+        this.credentialHeaders = credentialHeaders == null ? Collections.emptyList() : List.copyOf(credentialHeaders);
     }
 
     public List<HttpRequestFormDataPart> getFormData() {
