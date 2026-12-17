@@ -137,11 +137,14 @@ httpRequest acceptType: 'APPLICATION_JSON', contentType: 'APPLICATION_JSON',
 ----
 
 
-You can also set custom headers:
+Use `customHeaders` to set request headers. Each entry has a `name` and a `value`, and either can be a Pipeline variable.
 
 [source,groovy]
 ----
-def response = httpRequest customHeaders: [[name: 'foo', value: 'bar']]
+def headerName = 'X-Request-ID'
+def requestId = env.BUILD_TAG
+def response = httpRequest url: 'https://example.com/api',
+    customHeaders: [[name: headerName, value: requestId]]
 ----
 
 You can also set custom headers with mask set true:
