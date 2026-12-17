@@ -11,6 +11,9 @@
     </f:entry>
 
     <f:advanced>
+        <f:entry field="queryParameters" title="Query parameters">
+            <f:repeatableProperty field="queryParameters"/>
+        </f:entry>
         <f:entry field="httpProxy" title="Http Proxy" help="/plugin/http_request/help-httpProxy.html">
             <f:textbox />
         </f:entry>
