@@ -12,6 +12,7 @@ import static jenkins.plugins.http_request.Registers.registerInvalidStatusCode;
 import static jenkins.plugins.http_request.Registers.registerReqAction;
 import static jenkins.plugins.http_request.Registers.registerRequestChecker;
 import static jenkins.plugins.http_request.Registers.registerTimeout;
+import static jenkins.plugins.http_request.Registers.registerUploadContentEncoding;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.File;
@@ -930,6 +931,24 @@ class HttpRequestStepTest extends HttpRequestTestBase {
         // Check expectations
         j.assertBuildStatusSuccess(run);
         j.assertLogContains(responseText, run);
+    }
+
+    @Test
+    void testUploadFileSendsContentEncodingOnlyWhenSet() throws Exception {
+        File uploadFile = File.createTempFile("upload", ".gz", folder);
+        List<List<String>> received = registerUploadContentEncoding();
+
+        WorkflowJob proj = j.jenkins.createProject(WorkflowJob.class, "uploadContentEncoding");
+        String request = "httpRequest httpMode: 'PUT', url: '" + baseURL() + "/uploadContentEncoding', "
+                + "wrapAsMultipart: false, uploadFile: '" + FilenameUtils.separatorsToUnix(uploadFile.getPath()) + "'";
+        proj.setDefinition(new CpsFlowDefinition("node {\n"
+                + request + "\n"
+                + request + ", customHeaders: [[name: 'Content-Encoding', value: 'gzip']]\n"
+                + "}", true));
+
+        j.buildAndAssertSuccess(proj);
+
+        assertEquals(List.of(List.of(), List.of("gzip")), received);
     }
 
     @Test

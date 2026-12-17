@@ -479,7 +479,6 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                 // File upload overrides requestBody.
                 httpRequestBase.setEntity(entity);
                 httpRequestBase.setHeader(HttpHeaders.CONTENT_TYPE, entity.getContentType());
-                httpRequestBase.setHeader(HttpHeaders.CONTENT_ENCODING, entity.getContentEncoding());
             }
 
             HttpClientContext context = HttpClientContext.create();

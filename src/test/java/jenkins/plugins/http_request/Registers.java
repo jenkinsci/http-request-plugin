@@ -7,7 +7,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import jakarta.servlet.ServletException;
 
@@ -358,6 +360,21 @@ class Registers {
                         responseText, callback);
             }
         });
+    }
+
+    /**
+     * @return the values of the Content-Encoding header of each request, filled in when the requests arrive
+     */
+    static List<List<String>> registerUploadContentEncoding() {
+        List<List<String>> received = new CopyOnWriteArrayList<>();
+        registerHandler("/uploadContentEncoding", HttpMode.PUT, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                received.add(request.getHeaders().getValuesList(HttpHeader.CONTENT_ENCODING));
+                return okAllIsWell(response, callback);
+            }
+        });
+        return received;
     }
 
     static void registerUnwrappedPutFileUpload(final File uploadFile, final String responseText) {
