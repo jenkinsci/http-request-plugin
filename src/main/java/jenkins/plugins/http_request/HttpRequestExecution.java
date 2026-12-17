@@ -6,11 +6,13 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.io.Serial;
+import java.io.Serializable;
 import java.net.ConnectException;
 import java.net.ProxySelector;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
@@ -18,8 +20,14 @@ import java.security.KeyManagementException;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import javax.net.ssl.SSLContext;
@@ -47,6 +55,8 @@ import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.config.Registry;
 import org.apache.hc.core5.http.config.RegistryBuilder;
 import org.apache.hc.core5.http.io.entity.FileEntity;
+import org.apache.hc.core5.http.message.BasicHeader;
+import org.jenkinsci.plugins.plaincredentials.StringCredentials;
 import org.apache.hc.client5.http.entity.mime.HttpMultipartMode;
 import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
 import org.apache.hc.client5.http.entity.mime.FileBody;
@@ -81,6 +91,7 @@ import jenkins.plugins.http_request.auth.CredentialNtlmAuthentication;
 import jenkins.plugins.http_request.util.BackWardCompatibleRedirectStrategy;
 import jenkins.plugins.http_request.util.EnvironmentProxyRoutePlanner;
 import jenkins.plugins.http_request.util.HttpClientUtil;
+import jenkins.plugins.http_request.util.HttpRequestCredentialHeader;
 import jenkins.plugins.http_request.util.HttpRequestFormDataPart;
 import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
 import jenkins.plugins.http_request.util.IgnoreContentEncodingNoneExec;
@@ -93,6 +104,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 
     @Serial
     private static final long serialVersionUID = -2066857816168989599L;
+    private static final Pattern HEADER_NAME = Pattern.compile("[!#$%&'*+.^_`|~0-9A-Za-z-]+");
     private final String url;
     private final HttpMode httpMode;
     private final boolean ignoreSslErrors;
@@ -101,6 +113,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 
     private final String body;
     private final List<HttpRequestNameValuePair> headers;
+    private final List<ResolvedCredentialHeader> credentialHeaders;
     private final List<HttpRequestFormDataPart> formData;
 
     private final FilePath uploadFile;
@@ -113,6 +126,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
     private final String validResponseCodes;
     private final String validResponseContent;
     private final FilePath outputFile;
+    private final boolean writeOutputFileOnInvalidStatus;
     private final int timeout;
     private final boolean consoleLogResponseBody;
     private final ResponseHandle responseHandle;
@@ -139,13 +153,13 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             return new HttpRequestExecution(
                     url, http.getHttpMode(), http.getIgnoreSslErrors(),
                     http.getHttpProxy(), http.getProxyAuthentication(),
-                    body, headers, http.getTimeout(),
+                    body, headers, List.of(), http.getTimeout(),
                     uploadFile, http.getMultipartName(), http.getWrapAsMultipart(),
                     http.getAuthentication(), http.isUseNtlm(), http.getUseSystemProperties(), http.isUseEnvironmentProxy(),
                     formData,
 
                     http.getValidResponseCodes(), http.getValidResponseContent(),
-                    http.getConsoleLogResponseBody(), outputFile,
+                    http.getConsoleLogResponseBody(), outputFile, http.isWriteOutputFileOnInvalidStatus(),
                     ResponseHandle.NONE,
 
                     project,
@@ -157,7 +171,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
     }
 
     static HttpRequestExecution from(HttpRequestStep step, TaskListener taskListener, Execution execution)
-            throws IOException, InterruptedException {
+            throws IOException, InterruptedException, URISyntaxException {
         List<HttpRequestNameValuePair> headers = step.resolveHeaders();
         FilePath outputFile = execution.resolveOutputFile();
         FilePath uploadFile = execution.resolveUploadFile();
@@ -166,31 +180,80 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         // TODO: resolveFormDataParts missing
         Item project = execution.getProject();
         Run<?, ?> run = execution.getContext().get(Run.class);
+        List<ResolvedCredentialHeader> credentialHeaders = resolveCredentialHeaders(step, headers, run);
 
         return new HttpRequestExecution(
-                step.getUrl(), step.getHttpMode(), step.isIgnoreSslErrors(),
+                step.resolveUrl(), step.getHttpMode(), step.isIgnoreSslErrors(),
                 step.getHttpProxy(), step.getProxyAuthentication(),
-                step.getRequestBody(), headers, step.getTimeout(),
+                step.getRequestBody(), headers, credentialHeaders, step.getTimeout(),
                 uploadFile, step.getMultipartName(), step.isWrapAsMultipart(),
                 step.getAuthentication(), step.isUseNtlm(), step.getUseSystemProperties(), step.isUseEnvironmentProxy(),
                 formData,
 
                 step.getValidResponseCodes(), step.getValidResponseContent(),
-                step.getConsoleLogResponseBody(), outputFile,
+                step.getConsoleLogResponseBody(), outputFile, step.isWriteOutputFileOnInvalidStatus(),
                 step.getResponseHandle(),
                 project, run, taskListener.getLogger());
+    }
+
+    private static List<ResolvedCredentialHeader> resolveCredentialHeaders(
+            HttpRequestStep step, List<HttpRequestNameValuePair> headers, Run<?, ?> run) throws AbortException {
+        List<HttpRequestCredentialHeader> configured = step.getCredentialHeaders();
+        if (configured == null || configured.isEmpty()) {
+            return List.of();
+        }
+
+        Set<String> headerNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (HttpRequestNameValuePair header : headers) {
+            headerNames.add(header.getName());
+        }
+        if (step.getAuthentication() != null && !step.getAuthentication().isEmpty()) {
+            headerNames.add(HttpHeaders.AUTHORIZATION);
+        }
+
+        var requirements = URIRequirementBuilder.fromUri(step.getUrl()).build();
+        List<ResolvedCredentialHeader> resolved = new ArrayList<>(configured.size());
+        for (HttpRequestCredentialHeader header : configured) {
+            String name = header.getName();
+            if (!HEADER_NAME.matcher(name).matches()) {
+                throw new AbortException("Invalid credential-backed header name");
+            }
+            if (HttpHeaders.HOST.equalsIgnoreCase(name) || HttpHeaders.PROXY_AUTHORIZATION.equalsIgnoreCase(name)) {
+                throw new AbortException("Header '" + name + "' cannot be credential-backed");
+            }
+            if (!headerNames.add(name)) {
+                throw new AbortException("Conflicting header '" + name + "'");
+            }
+            String credentialsId = header.getCredentialsId();
+            if (credentialsId.isBlank()) {
+                throw new AbortException("A Secret text credential ID is required for header '" + name + "'");
+            }
+            StringCredentials credential = CredentialsProvider.findCredentialById(
+                    credentialsId, StringCredentials.class, run, requirements);
+            if (credential == null) {
+                throw new AbortException("Secret text credential '" + credentialsId + "' is unavailable for header '" + name + "'");
+            }
+            resolved.add(new ResolvedCredentialHeader(name, header.getPrefix(), CredentialsProvider.snapshot(credential)));
+        }
+        return resolved;
+    }
+
+    private record ResolvedCredentialHeader(String name, String prefix, StringCredentials credential)
+            implements Serializable {
+        @Serial
+        private static final long serialVersionUID = 1L;
     }
 
     private HttpRequestExecution(
             String url, HttpMode httpMode, boolean ignoreSslErrors,
             String httpProxy, String proxyAuthentication, String body,
-            List<HttpRequestNameValuePair> headers, Integer timeout,
+            List<HttpRequestNameValuePair> headers, List<ResolvedCredentialHeader> credentialHeaders, Integer timeout,
             FilePath uploadFile, String multipartName, boolean wrapAsMultipart,
             String authentication, boolean useNtlm, boolean useSystemProperties, boolean useEnvironmentProxy,
             List<HttpRequestFormDataPart> formData,
 
             String validResponseCodes, String validResponseContent,
-            Boolean consoleLogResponseBody, FilePath outputFile,
+            Boolean consoleLogResponseBody, FilePath outputFile, boolean writeOutputFileOnInvalidStatus,
             ResponseHandle responseHandle,
 
             Item project, Run<?, ?> run, PrintStream logger
@@ -229,6 +292,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 
         this.body = body;
         this.headers = headers;
+        this.credentialHeaders = credentialHeaders;
         this.formData = formData;
         this.timeout = timeout != null ? timeout : -1;
         this.useNtlm = useNtlm;
@@ -291,6 +355,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         this.responseHandle = this.consoleLogResponseBody || !this.validResponseContent.isEmpty() ?
                 ResponseHandle.STRING : responseHandle;
         this.outputFile = outputFile;
+        this.writeOutputFileOnInvalidStatus = writeOutputFileOnInvalidStatus;
 
         this.localLogger = logger;
         this.remoteLogger = new RemoteOutputStream(new CloseProofOutputStream(logger));
@@ -402,6 +467,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 
             HttpClientContext context = HttpClientContext.create();
             httpclient = auth(clientBuilder, httpRequestBase, context);
+            addCredentialHeaders(httpRequestBase);
 
             ResponseContentSupplier response = executeRequest(httpclient, clientUtil, httpRequestBase, context);
             processResponse(response);
@@ -417,6 +483,21 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                     httpclient.close();
                 }
             }
+        }
+    }
+
+    private void addCredentialHeaders(HttpUriRequestBase request) throws AbortException {
+        if (credentialHeaders == null) {
+            return;
+        }
+        for (ResolvedCredentialHeader header : credentialHeaders) {
+            String value = header.prefix() + header.credential().getSecret().getPlainText();
+            if (value.chars().anyMatch(Character::isISOControl)) {
+                throw new AbortException("Invalid value for credential-backed header '" + header.name() + "'");
+            }
+            // HttpClient's redirect strategy checks the sensitivity flag before replaying a header.
+            request.setHeader(new BasicHeader(header.name(), value, true));
+            logger().println(header.name() + ": *****");
         }
     }
 
@@ -502,7 +583,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         }
     }
 
-    private void responseCodeIsValid(ResponseContentSupplier response) throws AbortException {
+    private void responseCodeIsValid(ResponseContentSupplier response) throws AbortException, InterruptedException {
         List<IntStream> ranges = DescriptorImpl.parseToRange(validResponseCodes);
         for (IntStream range : ranges) {
             if (range.anyMatch(status -> status == response.getStatus())) {
@@ -510,25 +591,35 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                 return;
             }
         }
-        // Log response body to help debug errors from REST APIs (only if not already logged)
-        if (!consoleLogResponseBody) {
+        AbortException statusFailure = new AbortException("Fail: Status code " + response.getStatus()
+                + " is not in the accepted range: " + validResponseCodes + " while calling " + url);
+        if (writeOutputFileOnInvalidStatus && outputFile != null) {
+            // Save the stream before fallback logging can consume it.
+            try {
+                saveResponseBody(response);
+            } catch (IOException e) {
+                logger().println("Unable to save response body to " + outputFile + ": " + e.getMessage());
+                statusFailure.addSuppressed(e);
+            }
+        } else if (!consoleLogResponseBody) {
+            // Log the body to help debug REST API errors when it was not already logged.
             try {
                 String content = response.getContent();
                 if (content != null && !content.isEmpty()) {
-                    logger().println("Response: \n" + content);
+                    logger().println("Response: \n" + maskCredentialHeaderValues(content));
                 }
             } catch (Exception e) {
                 // Ignore errors when trying to read response content
                 logger().println("Unable to read response body: " + e.getMessage());
             }
         }
-        throw new AbortException("Fail: Status code " + response.getStatus() + " is not in the accepted range: " + validResponseCodes + " while calling " + url);
+        throw statusFailure;
     }
 
     private void processResponse(ResponseContentSupplier response) throws IOException, InterruptedException {
         //logs
         if (consoleLogResponseBody) {
-            logger().println("Response: \n" + response.getContent());
+            logger().println("Response: \n" + maskCredentialHeaderValues(response.getContent()));
         }
 
         //validate status code
@@ -541,26 +632,35 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             }
         }
 
-        //save file
-        if (outputFile == null) {
-            return;
+        if (outputFile != null) {
+            saveResponseBody(response);
         }
-        logger().println("Saving response body to " + outputFile);
+    }
 
-        InputStream in = response.getContentStream();
-        if (in == null) {
-            return;
-        }
-        OutputStream out = null;
-        try {
-            out = outputFile.write();
-            IOUtils.copy(in, out);
-        } finally {
-            if (out != null) {
-                out.close();
+    private void saveResponseBody(ResponseContentSupplier response) throws IOException, InterruptedException {
+        logger().println("Saving response body to " + outputFile);
+        try (InputStream in = response.getContentStream()) {
+            if (in == null) {
+                return;
             }
-            in.close();
+            try (OutputStream out = outputFile.write()) {
+                IOUtils.copy(in, out);
+            }
         }
+    }
+
+    private String maskCredentialHeaderValues(String body) {
+        if (body == null || credentialHeaders == null || credentialHeaders.isEmpty()) {
+            return body;
+        }
+        String pattern = credentialHeaders.stream()
+                .map(header -> header.credential().getSecret().getPlainText())
+                .filter(secret -> !secret.isEmpty())
+                .distinct()
+                .sorted(Comparator.comparingInt(String::length).reversed())
+                .map(Pattern::quote)
+                .collect(Collectors.joining("|"));
+        return pattern.isEmpty() ? body : body.replaceAll(pattern, "*****");
     }
 
     private static class NoopTrustManager extends X509ExtendedTrustManager {

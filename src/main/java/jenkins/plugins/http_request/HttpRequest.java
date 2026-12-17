@@ -64,6 +64,7 @@ public class HttpRequest extends Builder {
     private MimeType acceptType               = DescriptorImpl.acceptType;
     private MimeType contentType              = DescriptorImpl.contentType;
     private String outputFile                 = DescriptorImpl.outputFile;
+    private boolean writeOutputFileOnInvalidStatus;
     private Integer timeout                   = DescriptorImpl.timeout;
     private Boolean consoleLogResponseBody    = DescriptorImpl.consoleLogResponseBody;
     private Boolean quiet                     = DescriptorImpl.quiet;
@@ -168,6 +169,15 @@ public class HttpRequest extends Builder {
     @DataBoundSetter
     public void setOutputFile(String outputFile) {
         this.outputFile = outputFile;
+    }
+
+    public boolean isWriteOutputFileOnInvalidStatus() {
+        return writeOutputFileOnInvalidStatus;
+    }
+
+    @DataBoundSetter
+    public void setWriteOutputFileOnInvalidStatus(boolean writeOutputFileOnInvalidStatus) {
+        this.writeOutputFileOnInvalidStatus = writeOutputFileOnInvalidStatus;
     }
 
     public Integer getTimeout() {
