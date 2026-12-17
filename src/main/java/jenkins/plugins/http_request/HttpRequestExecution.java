@@ -10,6 +10,7 @@ import java.net.ConnectException;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
@@ -154,7 +155,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
     }
 
     static HttpRequestExecution from(HttpRequestStep step, TaskListener taskListener, Execution execution)
-            throws IOException, InterruptedException {
+            throws IOException, InterruptedException, URISyntaxException {
         List<HttpRequestNameValuePair> headers = step.resolveHeaders();
         FilePath outputFile = execution.resolveOutputFile();
         FilePath uploadFile = execution.resolveUploadFile();
@@ -165,7 +166,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         Run<?, ?> run = execution.getContext().get(Run.class);
 
         return new HttpRequestExecution(
-                step.getUrl(), step.getHttpMode(), step.isIgnoreSslErrors(),
+                step.resolveUrl(), step.getHttpMode(), step.isIgnoreSslErrors(),
                 step.getHttpProxy(), step.getProxyAuthentication(),
                 step.getRequestBody(), headers, step.getTimeout(),
                 uploadFile, step.getMultipartName(), step.isWrapAsMultipart(),
