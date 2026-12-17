@@ -11,6 +11,9 @@
     </f:entry>
 
     <f:advanced>
+        <f:entry field="label" title="Label">
+            <f:textbox />
+        </f:entry>
         <f:entry field="queryParameters" title="Query parameters">
             <f:repeatableProperty field="queryParameters"/>
         </f:entry>

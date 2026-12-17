@@ -14,6 +14,8 @@ import edu.umd.cs.findbugs.annotations.NonNull;
 
 import org.apache.hc.core5.http.HttpHeaders;
 import org.apache.hc.core5.net.URIBuilder;
+import org.jenkinsci.plugins.workflow.actions.LabelAction;
+import org.jenkinsci.plugins.workflow.graph.FlowNode;
 import org.jenkinsci.plugins.workflow.steps.Step;
 import org.jenkinsci.plugins.workflow.steps.StepContext;
 import org.jenkinsci.plugins.workflow.steps.StepDescriptor;
@@ -28,6 +30,7 @@ import org.kohsuke.stapler.verb.POST;
 import hudson.Extension;
 import hudson.FilePath;
 import hudson.Launcher;
+import hudson.Util;
 import hudson.model.Item;
 import hudson.model.Run;
 import hudson.model.TaskListener;
@@ -44,7 +47,10 @@ import jenkins.plugins.http_request.util.HttpRequestQueryParameter;
  */
 public final class HttpRequestStep extends Step {
 
+    private static final int MAX_LABEL_LENGTH = 100;
+
     private final @NonNull String url;
+    private String label;
     private List<HttpRequestQueryParameter> queryParameters = Collections.emptyList();
     private boolean ignoreSslErrors = DescriptorImpl.ignoreSslErrors;
     private HttpMode httpMode                 = DescriptorImpl.httpMode;
@@ -77,6 +83,15 @@ public final class HttpRequestStep extends Step {
     @NonNull
     public String getUrl() {
         return url;
+    }
+
+    public String getLabel() {
+        return label;
+    }
+
+    @DataBoundSetter
+    public void setLabel(String label) {
+        this.label = Util.fixEmptyAndTrim(label);
     }
 
     public List<HttpRequestQueryParameter> getQueryParameters() {
@@ -288,7 +303,12 @@ public final class HttpRequestStep extends Step {
     }
 
     @Override
-    public StepExecution start(StepContext context) {
+    public StepExecution start(StepContext context) throws Exception {
+        if (label != null) {
+            FlowNode node = Objects.requireNonNull(context.get(FlowNode.class));
+            int end = label.offsetByCodePoints(0, Math.min(label.codePointCount(0, label.length()), MAX_LABEL_LENGTH));
+            node.addAction(new LabelAction(label.substring(0, end)));
+        }
         return new Execution(context, this);
     }
 
@@ -372,7 +392,7 @@ public final class HttpRequestStep extends Step {
         @Override
         public Set<? extends Class<?>> getRequiredContext() {
             Set<Class<?>> context = new HashSet<>();
-            Collections.addAll(context, Run.class, TaskListener.class);
+            Collections.addAll(context, Run.class, TaskListener.class, FlowNode.class);
             return Collections.unmodifiableSet(context);
         }
 
