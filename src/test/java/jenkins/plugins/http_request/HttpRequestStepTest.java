@@ -100,6 +100,53 @@ class HttpRequestStepTest extends HttpRequestTestBase {
     }
 
     @Test
+    void encodesQueryParameterNamesAndValues() throws Exception {
+        registerHandler("/query", HttpMode.GET, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                return okText(response, request.getHttpURI().getQuery(), callback);
+            }
+        });
+
+        WorkflowJob job = j.jenkins.createProject(WorkflowJob.class, "encoded-query");
+        job.setDefinition(new CpsFlowDefinition("""
+                def response = httpRequest(
+                    url: '%s/query#client?only',
+                    queryParameters: [[name: 'city & café', value: 'Zürich / + & = # %%'],
+                                      [name: 'flag'], [name: 'empty', value: '']])
+                echo "Query: ${response.content}"
+                """.formatted(baseURL()), true));
+
+        WorkflowRun run = j.buildAndAssertSuccess(job);
+        j.assertLogContains(
+                "Query: city%20%26%20caf%C3%A9=Z%C3%BCrich%20%2F%20%2B%20%26%20%3D%20%23%20%25&flag&empty=", run);
+    }
+
+    @Test
+    void appendsQueryParametersWithoutChangingExistingOnesOrThePostBody() throws Exception {
+        registerHandler("/query", HttpMode.POST, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) throws IOException {
+                return okText(response, request.getHttpURI().getQuery() + "\n" + requestBody(request), callback);
+            }
+        });
+
+        WorkflowJob job = j.jenkins.createProject(WorkflowJob.class, "existing-query");
+        job.setDefinition(new CpsFlowDefinition("""
+                def response = httpRequest(
+                    url: '%s/query?tag=old%%20value&encoded=%%2f%%2B&literal=one+two&tag=second#client',
+                    httpMode: 'POST', requestBody: 'original body',
+                    queryParameters: [[name: 'tag', value: 'new'], [name: 'tag', value: 'last']])
+                echo "Query and body: ${response.content}"
+                """.formatted(baseURL()), true));
+
+        WorkflowRun run = j.buildAndAssertSuccess(job);
+        j.assertLogContains(
+                "Query and body: tag=old%20value&encoded=%2f%2B&literal=one+two&tag=second&tag=new&tag=last\noriginal body",
+                run);
+    }
+
+    @Test
     void quietTest() throws Exception {
         // Prepare the server
         registerRequestChecker(HttpMode.GET);

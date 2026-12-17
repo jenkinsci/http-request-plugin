@@ -8,6 +8,7 @@ import java.util.List;
 
 import jenkins.plugins.http_request.auth.FormAuthentication;
 import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
+import jenkins.plugins.http_request.util.HttpRequestQueryParameter;
 import jenkins.plugins.http_request.util.RequestAction;
 
 import org.jenkinsci.plugins.workflow.steps.StepConfigTester;
@@ -80,6 +81,20 @@ class HttpRequestStepRoundTripTest {
         configRoundTrip(j);
         before.setMultipartName("filename");
         configRoundTrip(j);
+    }
+
+    @Test
+    void queryParametersRoundTrip(JenkinsRule j) throws Exception {
+        HttpRequestStep configured = new HttpRequestStep("https://example.test/");
+        HttpRequestQueryParameter parameter = new HttpRequestQueryParameter("search");
+        parameter.setValue("a & b");
+        configured.setQueryParameters(List.of(parameter));
+
+        HttpRequestStep restored = new StepConfigTester(j).configRoundTrip(configured);
+
+        assertEquals(1, restored.getQueryParameters().size());
+        assertEquals("search", restored.getQueryParameters().get(0).getName());
+        assertEquals("a & b", restored.getQueryParameters().get(0).getValue());
     }
 
     private static void configRoundTrip(JenkinsRule j) throws Exception {
