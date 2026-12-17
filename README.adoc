@@ -95,6 +95,9 @@ node() {
 }
 ----
 
+To save a response whose HTTP status is rejected, set `writeOutputFileOnInvalidStatus: true` alongside `outputFile`.
+The step still fails with the status error.
+
 You can access the response status code, content and headers programmatically:
 
 [source,groovy]
