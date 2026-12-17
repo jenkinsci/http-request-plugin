@@ -123,6 +123,8 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
     private final boolean useNtlm;
     private final boolean useSystemProperties;
     private final boolean useEnvironmentProxy;
+    // A missing field in a serialized execution preserves the default of following redirects.
+    private final boolean disableRedirects;
     private final String validResponseCodes;
     private final String validResponseContent;
     private final FilePath outputFile;
@@ -156,7 +158,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                     body, headers, List.of(), http.getTimeout(),
                     uploadFile, http.getMultipartName(), http.getWrapAsMultipart(),
                     http.getAuthentication(), http.isUseNtlm(), http.getUseSystemProperties(), http.isUseEnvironmentProxy(),
-                    formData,
+                    http.isFollowRedirects(), formData,
 
                     http.getValidResponseCodes(), http.getValidResponseContent(),
                     http.getConsoleLogResponseBody(), outputFile, http.isWriteOutputFileOnInvalidStatus(),
@@ -188,7 +190,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                 step.getRequestBody(), headers, credentialHeaders, step.getTimeout(),
                 uploadFile, step.getMultipartName(), step.isWrapAsMultipart(),
                 step.getAuthentication(), step.isUseNtlm(), step.getUseSystemProperties(), step.isUseEnvironmentProxy(),
-                formData,
+                step.isFollowRedirects(), formData,
 
                 step.getValidResponseCodes(), step.getValidResponseContent(),
                 step.getConsoleLogResponseBody(), outputFile, step.isWriteOutputFileOnInvalidStatus(),
@@ -249,7 +251,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             String httpProxy, String proxyAuthentication, String body,
             List<HttpRequestNameValuePair> headers, List<ResolvedCredentialHeader> credentialHeaders, Integer timeout,
             FilePath uploadFile, String multipartName, boolean wrapAsMultipart,
-            String authentication, boolean useNtlm, boolean useSystemProperties, boolean useEnvironmentProxy,
+            String authentication, boolean useNtlm, boolean useSystemProperties, boolean useEnvironmentProxy, boolean followRedirects,
             List<HttpRequestFormDataPart> formData,
 
             String validResponseCodes, String validResponseContent,
@@ -349,6 +351,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         this.wrapAsMultipart = wrapAsMultipart;
         this.useSystemProperties = useSystemProperties;
         this.useEnvironmentProxy = useEnvironmentProxy;
+        this.disableRedirects = !followRedirects;
         this.validResponseCodes = validResponseCodes;
         this.validResponseContent = validResponseContent != null ? validResponseContent : "";
         this.consoleLogResponseBody = Boolean.TRUE.equals(consoleLogResponseBody);
@@ -400,7 +403,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                 clientBuilder.useSystemProperties();
             }
 
-            configureTimeoutAndSsl(clientBuilder);
+            RequestConfig defaultRequestConfig = configureTimeoutAndSsl(clientBuilder);
             if (this.httpProxy != null) {
                 clientBuilder.setProxy(this.httpProxy);
             } else if (useEnvironmentProxy) {
@@ -467,6 +470,13 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 
             HttpClientContext context = HttpClientContext.create();
             httpclient = auth(clientBuilder, httpRequestBase, context);
+            if (disableRedirects) {
+                // Apply the opt-out after any form authentication requests finish.
+                RequestConfig authConfig = context.getRequestConfig();
+                httpRequestBase.setConfig(RequestConfig.copy(authConfig != null ? authConfig : defaultRequestConfig)
+                        .setRedirectsEnabled(false)
+                        .build());
+            }
             addCredentialHeaders(httpRequestBase);
 
             ResponseContentSupplier response = executeRequest(httpclient, clientUtil, httpRequestBase, context);
@@ -501,7 +511,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         }
     }
 
-    private void configureTimeoutAndSsl(HttpClientBuilder clientBuilder) throws NoSuchAlgorithmException, KeyManagementException {
+    private RequestConfig configureTimeoutAndSsl(HttpClientBuilder clientBuilder) throws NoSuchAlgorithmException, KeyManagementException {
         PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManager();
 
         //Ignore SSL errors
@@ -517,13 +527,13 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         }
 
         //timeout
+        RequestConfig config;
         if (timeout > 0) {
             int t = timeout * 1000;
-            RequestConfig config = RequestConfig.custom()
+            config = RequestConfig.custom()
                     .setResponseTimeout(t, TimeUnit.MILLISECONDS)
                     .setConnectionRequestTimeout(t, TimeUnit.MILLISECONDS)
                     .build();
-            clientBuilder.setDefaultRequestConfig(config);
 
             ConnectionConfig connectionConfig = ConnectionConfig.custom()
                     .setConnectTimeout(t, TimeUnit.MILLISECONDS)
@@ -532,11 +542,10 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         } else {
             // timeout is 0 or not provided, meaning "no timeout" per documentation
             // Explicitly set to DISABLED to prevent httpclient5 from using its 5-minute default
-            RequestConfig config = RequestConfig.custom()
+            config = RequestConfig.custom()
                 .setResponseTimeout(org.apache.hc.core5.util.Timeout.DISABLED)
                 .setConnectionRequestTimeout(org.apache.hc.core5.util.Timeout.DISABLED)
                 .build();
-            clientBuilder.setDefaultRequestConfig(config);
 
             ConnectionConfig connectionConfig = ConnectionConfig.custom()
                 .setConnectTimeout(org.apache.hc.core5.util.Timeout.DISABLED)
@@ -545,6 +554,8 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         }
 
         clientBuilder.setConnectionManager(connectionManager);
+        clientBuilder.setDefaultRequestConfig(config);
+        return config;
     }
 
     private CloseableHttpClient auth(

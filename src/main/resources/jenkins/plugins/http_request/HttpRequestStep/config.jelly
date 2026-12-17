@@ -23,6 +23,9 @@
         <f:entry field="proxyAuthentication" title="Proxy authenticate" help="/plugin/http_request/help-proxyAuthentication.html">
             <f:select />
         </f:entry>
+        <f:entry field="followRedirects" title="Follow redirects" help="/plugin/http_request/help-followRedirects.html">
+            <f:checkbox default="${descriptor.followRedirects}" />
+        </f:entry>
         <f:entry field="validResponseCodes" title="Response codes expected" help="/plugin/http_request/help-validResponseCodes.html">
             <f:textbox default="${descriptor.validResponseCodes}"/>
         </f:entry>

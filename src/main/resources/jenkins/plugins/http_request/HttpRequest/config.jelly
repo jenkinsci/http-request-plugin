@@ -65,6 +65,9 @@
             <f:entry field="timeout" title="Connection timeout" help="/plugin/http_request/help-timeout.html">
                 <f:number default="${descriptor.timeout}"/>
             </f:entry>
+            <f:entry field="followRedirects" title="Follow redirects" help="/plugin/http_request/help-followRedirects.html">
+                <f:checkbox default="${descriptor.followRedirects}" />
+            </f:entry>
             <f:entry field="validResponseCodes" title="Response codes expected" help="/plugin/http_request/help-validResponseCodes.html">
                 <f:textbox default="${descriptor.validResponseCodes}"/>
             </f:entry>
