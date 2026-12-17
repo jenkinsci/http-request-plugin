@@ -231,6 +231,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         this.useNtlm = useNtlm;
         if (authentication != null && !authentication.isEmpty()) {
             Authenticator auth = HttpRequestGlobalConfig.get().getAuthentication(authentication);
+            String unsupportedType = null;
 
             if (auth == null) {
                 StandardCredentials credential = CredentialsMatchers.firstOrNull(
@@ -255,11 +256,20 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                     if (credential instanceof StandardCertificateCredentials standardCertificateCredentials) {
                         auth = new CertificateAuthentication(standardCertificateCredentials, this.ignoreSslErrors);
                     }
+                    if (auth == null) {
+                        unsupportedType = credential.getDescriptor().getDisplayName();
+                    }
                 }
             }
 
 
             if (auth == null) {
+                if (unsupportedType != null) {
+                    // the credential exists, so it must not be reported as missing
+                    throw new IllegalStateException("Authentication '" + authentication
+                            + "' is of the credential type '" + unsupportedType + "', which is not supported. "
+                            + "Use a Username with password or a Certificate credential.");
+                }
                 throw new IllegalStateException("Authentication '" + authentication + "' doesn't exist anymore");
             }
             authenticator = auth;
