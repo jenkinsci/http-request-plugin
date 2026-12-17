@@ -437,14 +437,16 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                 for (HttpRequestFormDataPart part : formData) {
                     if (part.getFileName() == null || part.getFileName().isEmpty()) {
                         ContentType textContentType = part.getContentType() == null || part.getContentType().isEmpty()
-                                ? ContentType.TEXT_PLAIN
-                                : ContentType.create(part.getContentType());
-                        builder.addTextBody(part.getName(), part.getBody(),
-                                textContentType);
+                                ? ContentType.TEXT_PLAIN.withCharset(StandardCharsets.UTF_8)
+                                : ContentType.parse(part.getContentType());
+                        // addTextBody would encode the text as US-ASCII when the content type has no charset
+                        builder.addBinaryBody(part.getName(),
+                                part.getBody().getBytes(textContentType.getCharset(StandardCharsets.UTF_8)),
+                                textContentType, null);
                     } else {
                         ContentType fileContentType = part.getContentType() == null || part.getContentType().isEmpty()
                                 ? ContentType.APPLICATION_OCTET_STREAM
-                                : ContentType.create(part.getContentType());
+                                : ContentType.parse(part.getContentType());
                         builder.addBinaryBody(part.getName(),
                                 new File(part.getResolvedUploadFile().getRemote()),
                                 fileContentType, part.getFileName());

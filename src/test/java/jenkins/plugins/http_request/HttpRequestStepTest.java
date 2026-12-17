@@ -8,6 +8,7 @@ import static jenkins.plugins.http_request.Registers.registerFileUpload;
 import static jenkins.plugins.http_request.Registers.registerFormAuth;
 import static jenkins.plugins.http_request.Registers.registerFormAuthBad;
 import static jenkins.plugins.http_request.Registers.registerFormData;
+import static jenkins.plugins.http_request.Registers.registerFormDataText;
 import static jenkins.plugins.http_request.Registers.registerInvalidStatusCode;
 import static jenkins.plugins.http_request.Registers.registerReqAction;
 import static jenkins.plugins.http_request.Registers.registerRequestChecker;
@@ -20,6 +21,7 @@ import java.net.URL;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.hc.core5.http.ContentType;
@@ -930,6 +932,36 @@ class HttpRequestStepTest extends HttpRequestTestBase {
         // Check expectations
         j.assertBuildStatusSuccess(run);
         j.assertLogContains(responseText, run);
+    }
+
+    @Test
+    void testFormDataWithNonLatinText() throws Exception {
+        Map<String, String> received = registerFormDataText("plain", "json");
+
+        String script = "httpRequest httpMode: 'POST', url: '" + baseURL() + "/formDataText', formData: [\n"
+                + "  [name: 'plain', body: 'Grüße, こんにちは'],\n"
+                + "  [name: 'json', contentType: 'application/json', body: '{\"name\": \"日本\"}']]";
+
+        WorkflowJob proj = j.jenkins.createProject(WorkflowJob.class, "formDataText");
+        proj.setDefinition(new CpsFlowDefinition(script, true));
+
+        j.buildAndAssertSuccess(proj);
+
+        assertEquals("Grüße, こんにちは", received.get("plain"));
+        assertEquals("{\"name\": \"日本\"}", received.get("json"));
+    }
+
+    @Test
+    void testFormDataWithCharset() throws Exception {
+        Map<String, String> received = registerFormDataText("latin1");
+
+        WorkflowJob proj = j.jenkins.createProject(WorkflowJob.class, "formDataCharset");
+        proj.setDefinition(new CpsFlowDefinition("httpRequest httpMode: 'POST', url: '" + baseURL() + "/formDataText', "
+                + "formData: [[name: 'latin1', contentType: 'text/plain; charset=ISO-8859-1', body: 'Grüße']]", true));
+
+        j.buildAndAssertSuccess(proj);
+
+        assertEquals("Grüße", received.get("latin1"));
     }
 
     @Test
