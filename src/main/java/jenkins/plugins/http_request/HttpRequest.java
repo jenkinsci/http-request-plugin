@@ -593,7 +593,7 @@ public class HttpRequest extends Builder {
         public static List<IntStream> parseToRange(String value) {
             List<IntStream> validRanges = new ArrayList<>();
 
-            if (value == null || value.isEmpty()) {
+            if (value == null || value.trim().isEmpty()) {
                 value = HttpRequest.DescriptorImpl.validResponseCodes;
             }
 
@@ -606,7 +606,7 @@ public class HttpRequest extends Builder {
 
                 int from;
                 try {
-                    from = Integer.parseInt(fromTo[0]);
+                    from = Integer.parseInt(fromTo[0].trim());
                 } catch (NumberFormatException nfe) {
                     throw new IllegalArgumentException("Invalid number "+fromTo[0]);
                 }
@@ -614,7 +614,7 @@ public class HttpRequest extends Builder {
                 int to = from;
                 if (fromTo.length != 1) {
                     try {
-                        to = Integer.parseInt(fromTo[1]);
+                        to = Integer.parseInt(fromTo[1].trim());
                     } catch (NumberFormatException nfe) {
                         throw new IllegalArgumentException("Invalid number "+fromTo[1]);
                     }

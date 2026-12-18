@@ -375,6 +375,23 @@ class HttpRequestStepTest extends HttpRequestTestBase {
     }
 
     @Test
+    void acceptsWhitespaceInValidResponseCodes() throws Exception {
+        registerRequestChecker(HttpMode.GET);
+        registerInvalidStatusCode();
+        WorkflowJob project = j.jenkins.createProject(WorkflowJob.class, "status-codes");
+        project.setDefinition(new CpsFlowDefinition("""
+                def defaultRange = httpRequest url: '%s/doGET', validResponseCodes: '   '
+                println('Default range status: ' + defaultRange.status)
+                def customRange = httpRequest url: '%s/invalidStatusCode', validResponseCodes: ' 201, 399 : 401, 404 '
+                println('Custom range status: ' + customRange.status)
+                """.formatted(baseURL(), baseURL()), true));
+
+        WorkflowRun run = j.buildAndAssertSuccess(project);
+        j.assertLogContains("Default range status: 200", run);
+        j.assertLogContains("Custom range status: 400", run);
+    }
+
+    @Test
     void invalidResponseCodeIsAccepted() throws Exception {
         // Prepare the server
         registerInvalidStatusCode();
