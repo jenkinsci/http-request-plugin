@@ -71,6 +71,7 @@ public final class HttpRequestStep extends Step {
     private boolean wrapAsMultipart           = DescriptorImpl.wrapAsMultipart;
     private Boolean useSystemProperties       = DescriptorImpl.useSystemProperties;
     private boolean useEnvironmentProxy;
+    private boolean followRedirects = DescriptorImpl.followRedirects;
     private boolean useNtlm                   = DescriptorImpl.useNtlm;
     private List<HttpRequestNameValuePair> customHeaders = DescriptorImpl.customHeaders;
     private List<HttpRequestCredentialHeader> credentialHeaders = Collections.emptyList();
@@ -240,6 +241,15 @@ public final class HttpRequestStep extends Step {
     @DataBoundSetter
     public void setUseEnvironmentProxy(boolean useEnvironmentProxy) {
         this.useEnvironmentProxy = useEnvironmentProxy;
+    }
+
+    public boolean isFollowRedirects() {
+        return followRedirects;
+    }
+
+    @DataBoundSetter
+    public void setFollowRedirects(boolean followRedirects) {
+        this.followRedirects = followRedirects;
     }
 
     @DataBoundSetter
@@ -414,6 +424,7 @@ public final class HttpRequestStep extends Step {
         public static final String   multipartName             = HttpRequest.DescriptorImpl.multipartName;
         public static final boolean  wrapAsMultipart           = HttpRequest.DescriptorImpl.wrapAsMultipart;
         public static final Boolean  useSystemProperties       = HttpRequest.DescriptorImpl.useSystemProperties;
+        public static final boolean  followRedirects           = HttpRequest.DescriptorImpl.followRedirects;
         public static final boolean  useNtlm                   = HttpRequest.DescriptorImpl.useNtlm;
         public static final List <HttpRequestNameValuePair> customHeaders = Collections.emptyList();
         public static final List <HttpRequestFormDataPart> formData = Collections.emptyList();
