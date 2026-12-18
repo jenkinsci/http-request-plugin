@@ -284,7 +284,8 @@ You can send a request without logging output — with logs turned off
 def response = httpRequest quiet: true, url:'https://api.github.com/orgs/${orgName}'
 ----
 
-You can handle response
+Use `responseHandle: 'LEAVE_OPEN'` to read a response stream when the request runs on the Jenkins controller. Close the response after reading it.
+When the request runs on a Jenkins agent, use `responseHandle: 'STRING'` to read the response body in Pipeline.
 
 [source,groovy]
 ----
