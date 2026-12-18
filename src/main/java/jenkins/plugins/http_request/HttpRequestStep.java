@@ -6,9 +6,12 @@ import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 import edu.umd.cs.findbugs.annotations.NonNull;
 
@@ -27,6 +30,7 @@ import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.QueryParameter;
 import org.kohsuke.stapler.verb.POST;
 
+import hudson.AbortException;
 import hudson.Extension;
 import hudson.FilePath;
 import hudson.Launcher;
@@ -74,6 +78,7 @@ public final class HttpRequestStep extends Step {
     private boolean followRedirects = DescriptorImpl.followRedirects;
     private boolean useNtlm                   = DescriptorImpl.useNtlm;
     private List<HttpRequestNameValuePair> customHeaders = DescriptorImpl.customHeaders;
+    private Map<String, String> headersMap;
     private List<HttpRequestCredentialHeader> credentialHeaders = Collections.emptyList();
     private List<HttpRequestFormDataPart> formData = DescriptorImpl.formData;
     private String outputFile = DescriptorImpl.outputFile;
@@ -261,6 +266,15 @@ public final class HttpRequestStep extends Step {
         return customHeaders;
     }
 
+    public Map<String, String> getHeadersMap() {
+        return headersMap == null ? Collections.emptyMap() : Collections.unmodifiableMap(headersMap);
+    }
+
+    @DataBoundSetter
+    public void setHeadersMap(Map<String, String> headersMap) {
+        this.headersMap = headersMap == null ? null : new LinkedHashMap<>(headersMap);
+    }
+
     public List<HttpRequestCredentialHeader> getCredentialHeaders() {
         return credentialHeaders;
     }
@@ -386,7 +400,7 @@ public final class HttpRequestStep extends Step {
         return url.substring(0, fragmentStart) + separator + encodedQuery + url.substring(fragmentStart);
     }
 
-    List<HttpRequestNameValuePair> resolveHeaders() {
+    List<HttpRequestNameValuePair> resolveHeaders() throws AbortException {
         final List<HttpRequestNameValuePair> headers = new ArrayList<>();
         if (contentType != null && contentType != MimeType.NOT_SET) {
             headers.add(new HttpRequestNameValuePair(HttpHeaders.CONTENT_TYPE, contentType.getContentType().toString()));
@@ -401,6 +415,28 @@ public final class HttpRequestStep extends Step {
                     header.getMaskValue();
 
             headers.add(new HttpRequestNameValuePair(headerName, headerValue, maskValue));
+        }
+
+        if (headersMap != null && !headersMap.isEmpty()) {
+            Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            for (HttpRequestNameValuePair header : headers) {
+                names.add(header.getName());
+            }
+            for (Map.Entry<String, String> entry : headersMap.entrySet()) {
+                String name = entry.getKey();
+                if (name == null || !HttpRequestExecution.HEADER_NAME.matcher(name).matches()) {
+                    throw new AbortException("Invalid header name in headersMap");
+                }
+                if (!names.add(name)) {
+                    throw new AbortException("Conflicting header '" + name + "' in headersMap");
+                }
+
+                String value = entry.getValue();
+                if (value == null || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0 || value.indexOf('\0') >= 0) {
+                    throw new AbortException("Invalid value for header '" + name + "' in headersMap");
+                }
+                headers.add(new HttpRequestNameValuePair(name, value, HttpHeaders.AUTHORIZATION.equalsIgnoreCase(name)));
+            }
         }
         return headers;
     }
