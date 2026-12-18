@@ -15,7 +15,9 @@ import java.util.TreeMap;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.ContentType;
@@ -24,7 +26,7 @@ import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.HttpHeaders;
 import org.apache.hc.core5.http.HttpResponse;
 import org.apache.hc.core5.io.CloseMode;
-import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.core5.io.Closer;
 import org.jenkinsci.plugins.scriptsecurity.sandbox.whitelists.Whitelisted;
 
 import org.apache.commons.io.IOUtils;
@@ -170,7 +172,6 @@ public class ResponseContentSupplier implements Serializable, AutoCloseable {
 
     private static final class ChannelOwnedStream extends FilterInputStream {
         private final Channel channel;
-        private final CloseableHttpClient client;
         private final ForkJoinPool cleanupExecutor;
         private final ForkJoinTask<?> cleanup;
         private final AtomicBoolean closed = new AtomicBoolean();
@@ -184,9 +185,12 @@ public class ResponseContentSupplier implements Serializable, AutoCloseable {
         ChannelOwnedStream(Channel channel, InputStream stream, CloseableHttpClient client) {
             super(stream);
             this.channel = channel;
-            this.client = client;
             cleanupExecutor = ForkJoinPool.commonPool();
-            cleanup = ForkJoinTask.adapt(this::closeConnection);
+            // Resolve HttpCore's socket closer and the close mode while the channel can still load classes.
+            BiConsumer<CloseableHttpClient, CloseMode> closeClient = Closer::close;
+            CloseMode mode = CloseMode.IMMEDIATE;
+            // Abandon the connection without draining an unfinished HTTP entity.
+            cleanup = ForkJoinTask.adapt(() -> closeClient.accept(client, mode));
             channel.addListener(listener);
             if (channel.isClosingOrClosed()) {
                 close();
@@ -199,14 +203,6 @@ public class ResponseContentSupplier implements Serializable, AutoCloseable {
                 channel.removeListener(listener);
                 // Submit the prepared cleanup without linking or closing the client on the reader thread.
                 cleanupExecutor.execute(cleanup);
-            }
-        }
-
-        private void closeConnection() {
-            try {
-                client.close(CloseMode.IMMEDIATE);
-            } finally {
-                IOUtils.closeQuietly(in);
             }
         }
     }
