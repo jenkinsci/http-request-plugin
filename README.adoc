@@ -161,6 +161,20 @@ def response = httpRequest url: 'https://example.com/api',
     customHeaders: [[name: headerName, value: requestId]]
 ----
 
+When you already have a map of header names to string values in a Pipeline, pass it as `headersMap`.
+
+[source,groovy]
+----
+def headers = ['X-Request-ID': env.BUILD_TAG, 'X-Client': 'jenkins']
+httpRequest url: 'https://example.com/api', headersMap: headers
+----
+
+You can combine `headersMap` with `customHeaders` or `credentialHeaders` by using distinct header names.
+Header names are compared without regard to case.
+Use `customHeaders` to repeat a header or mask an individual value.
+The request log always masks the value of an `Authorization` header.
+Use `credentialHeaders` to supply a header value from a Jenkins Secret text credential.
+
 You can also set custom headers with mask set true:
 
 [source,groovy]

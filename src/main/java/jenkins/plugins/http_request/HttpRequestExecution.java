@@ -104,7 +104,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 
     @Serial
     private static final long serialVersionUID = -2066857816168989599L;
-    private static final Pattern HEADER_NAME = Pattern.compile("[!#$%&'*+.^_`|~0-9A-Za-z-]+");
+    static final Pattern HEADER_NAME = Pattern.compile("[!#$%&'*+.^_`|~0-9A-Za-z-]+");
     private final String url;
     private final HttpMode httpMode;
     private final boolean ignoreSslErrors;
