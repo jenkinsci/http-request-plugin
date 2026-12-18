@@ -638,7 +638,8 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 
         //validate content
         if (!validResponseContent.isEmpty()) {
-            if (!response.getContent().contains(validResponseContent)) {
+            String content = response.getContent();
+            if (content == null || !content.contains(validResponseContent)) {
                 throw new AbortException("Fail: Response doesn't contain expected content '" + validResponseContent + "'" + " while calling " + url);
             }
         }
