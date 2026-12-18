@@ -76,6 +76,29 @@ class EnvironmentProxyRoutePlannerTest {
     }
 
     @Test
+    void noProxyMatchesEquivalentIpv4MappedIpv6AddressesAtTheConfiguredPort() throws Exception {
+        EnvironmentProxyRoutePlanner planner = new EnvironmentProxyRoutePlanner(
+                Map.of("HTTP_PROXY", "http-proxy.example:8080", "NO_PROXY", "[::ffff:192.0.2.1]:8080"), null);
+
+        assertNull(proxyFor(planner, "http://[::ffff:c000:201]:8080"));
+        assertNull(proxyFor(planner, "http://[0:0:0:0:0:ffff:c000:201]:8080"));
+        assertNull(proxyFor(planner, "http://[0:0:0:0:0:ffff:192.0.2.1]:8080"));
+        assertEquals(HTTP_PROXY, proxyFor(planner, "http://[::ffff:c000:201]:8081"));
+        assertEquals(HTTP_PROXY, proxyFor(planner, "http://[::ffff:c000:202]:8080"));
+    }
+
+    @Test
+    void noProxyKeepsIpv4AndIpv4MappedIpv6AddressesDistinct() throws Exception {
+        EnvironmentProxyRoutePlanner ipv4Bypass = new EnvironmentProxyRoutePlanner(
+                Map.of("HTTP_PROXY", "http-proxy.example:8080", "NO_PROXY", "192.0.2.1"), null);
+        EnvironmentProxyRoutePlanner mappedBypass = new EnvironmentProxyRoutePlanner(
+                Map.of("HTTP_PROXY", "http-proxy.example:8080", "NO_PROXY", "[::ffff:192.0.2.1]"), null);
+
+        assertEquals(HTTP_PROXY, proxyFor(ipv4Bypass, "http://[::ffff:192.0.2.1]"));
+        assertEquals(HTTP_PROXY, proxyFor(mappedBypass, "http://192.0.2.1"));
+    }
+
+    @Test
     void fallsBackToJvmProxyOnlyWhenConfigured() throws Exception {
         Map<String, String> environment = Map.of("HTTP_PROXY", "http-proxy.example:8080");
 

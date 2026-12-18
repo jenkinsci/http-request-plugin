@@ -1,6 +1,6 @@
 package jenkins.plugins.http_request.util;
 
-import java.net.Inet6Address;
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.ProxySelector;
 import java.net.URI;
@@ -94,12 +94,15 @@ public final class EnvironmentProxyRoutePlanner extends SystemDefaultRoutePlanne
         } else if (host.endsWith(".")) {
             host = host.substring(0, host.length() - 1);
         }
-        if (host.indexOf('%') < 0 && InetAddressUtils.isIPv6(host)) {
+        if (host.indexOf(':') >= 0 && host.indexOf('%') < 0) {
             try {
-                InetAddress address = InetAddress.getByName(host);
-                if (address instanceof Inet6Address) {
-                    return address.getHostAddress();
+                // Brackets require a numeric IPv6 literal and avoid a hostname lookup.
+                InetAddress address = InetAddress.getByName("[" + host + "]");
+                if (address instanceof Inet4Address) {
+                    // Java parses IPv4-mapped IPv6 literals as IPv4 addresses. Keep them distinct from plain IPv4.
+                    return "::ffff:" + address.getHostAddress();
                 }
+                return address.getHostAddress();
             } catch (UnknownHostException ignored) {
                 // Keep the input spelling if Java cannot parse the literal.
             }
