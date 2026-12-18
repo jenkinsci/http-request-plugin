@@ -554,6 +554,19 @@ class HttpRequestStepTest extends HttpRequestTestBase {
     }
 
     @Test
+    void acceptsTimeoutAboveIntegerMillisecondRange() throws Exception {
+        registerRequestChecker(HttpMode.GET);
+        WorkflowJob project = j.jenkins.createProject(WorkflowJob.class, "large-timeout");
+        project.setDefinition(new CpsFlowDefinition(
+                "def response = httpRequest url: '" + baseURL() + "/doGET', timeout: 2147484\n"
+                        + "println(response.content)",
+                true));
+
+        WorkflowRun run = j.buildAndAssertSuccess(project);
+        j.assertLogContains(ALL_IS_WELL, run);
+    }
+
+    @Test
     void timeoutFailsTheBuild() throws Exception {
         // Prepare the server
         registerTimeout();

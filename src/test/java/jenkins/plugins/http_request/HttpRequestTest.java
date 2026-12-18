@@ -664,6 +664,18 @@ class HttpRequestTest extends HttpRequestTestBase {
     }
 
     @Test
+    void acceptsMaximumTimeoutInSeconds() throws Exception {
+        registerRequestChecker(HttpMode.GET);
+        HttpRequest httpRequest = new HttpRequest(baseURL() + "/doGET");
+        httpRequest.setTimeout(Integer.MAX_VALUE);
+
+        FreeStyleProject project = j.createFreeStyleProject();
+        project.getBuildersList().add(httpRequest);
+        FreeStyleBuild build = j.buildAndAssertSuccess(project);
+        j.assertLogContains("Success: Status code 200", build);
+    }
+
+    @Test
     void timeoutFailsTheBuild() throws Exception {
         // Prepare the server
         registerTimeout();
