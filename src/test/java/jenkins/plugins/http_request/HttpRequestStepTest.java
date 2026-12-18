@@ -219,6 +219,30 @@ class HttpRequestStepTest extends HttpRequestTestBase {
     }
 
     @Test
+    void noContentFailsOnlyWhenContentIsRequired() throws Exception {
+        registerHandler("/no-content", HttpMode.GET, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                response.setStatus(HttpStatus.NO_CONTENT_204);
+                callback.succeeded();
+                return true;
+            }
+        });
+        WorkflowJob job = j.createProject(WorkflowJob.class);
+        String request = "httpRequest url: '%s/no-content', validResponseCodes: '204'".formatted(baseURL());
+
+        job.setDefinition(new CpsFlowDefinition(request, true));
+        j.buildAndAssertSuccess(job);
+
+        job.setDefinition(new CpsFlowDefinition(request + ", validResponseContent: 'expected text'", true));
+        WorkflowRun run = j.assertBuildStatus(Result.FAILURE, job.scheduleBuild2(0).get());
+
+        j.assertLogContains("Success: Status code 204 is in the accepted range: 204", run);
+        j.assertLogContains("Fail: Response doesn't contain expected content 'expected text'", run);
+        j.assertLogNotContains("NullPointerException", run);
+    }
+
+    @Test
     void responseMatchAcceptedMimeType() throws Exception {
         // Prepare the server
         registerRequestChecker(HttpMode.GET);
