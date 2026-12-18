@@ -13,6 +13,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import org.apache.hc.client5.http.protocol.HttpClientContext;
+import org.apache.hc.client5.http.utils.URIUtils;
 import org.apache.hc.core5.http.HttpException;
 import org.apache.hc.core5.http.HttpHost;
 import org.junit.jupiter.api.Test;
@@ -118,7 +119,9 @@ class EnvironmentProxyRoutePlannerTest {
     }
 
     private static HttpHost proxyFor(EnvironmentProxyRoutePlanner planner, String target) throws HttpException {
-        return planner.determineRoute(HttpHost.create(URI.create(target)), HttpClientContext.create()).getProxyHost();
+        // Use the same host extraction as HttpClientUtil.execute for IPv6 literals.
+        HttpHost host = URIUtils.extractHost(URI.create(target));
+        return planner.determineRoute(host, HttpClientContext.create()).getProxyHost();
     }
 
     private static ProxySelector jvmProxySelector() {
