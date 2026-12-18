@@ -18,10 +18,13 @@ import static jenkins.plugins.http_request.Registers.registerTimeout;
 import static jenkins.plugins.http_request.Registers.registerUnwrappedPutFileUpload;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +35,8 @@ import jakarta.servlet.ServletException;
 
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
 import org.apache.hc.client5.http.impl.classic.HttpResponseAdapter;
+import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.io.entity.BasicHttpEntity;
 import org.apache.hc.core5.http.io.entity.StringEntity;
 import org.apache.hc.core5.http.message.BasicClassicHttpResponse;
 import org.eclipse.jetty.http.HttpCookie;
@@ -57,6 +62,7 @@ import hudson.model.ParametersDefinitionProperty;
 import hudson.model.Result;
 import hudson.model.StringParameterDefinition;
 import hudson.model.StringParameterValue;
+import hudson.remoting.RemoteInputStream;
 
 import jenkins.plugins.http_request.auth.FormAuthentication;
 import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
@@ -1036,6 +1042,27 @@ class HttpRequestTest extends HttpRequestTestBase {
         // Check expectations - should not throw NullPointerException
         assertEquals(204, respSupplier.getStatus());
         respSupplier.close();
+    }
+
+    @Test
+    void responseClosePropagatesOtherIoErrorsFromTheRemoteStream() {
+        IOException failure = new IOException("response stream close failed");
+        InputStream failingStream = new InputStream() {
+            @Override
+            public int read() {
+                return -1;
+            }
+
+            @Override
+            public void close() throws IOException {
+                throw failure;
+            }
+        };
+        CloseableHttpResponse response = HttpResponseAdapter.adapt(new BasicClassicHttpResponse(200));
+        response.setEntity(new BasicHttpEntity(new RemoteInputStream(failingStream), ContentType.TEXT_PLAIN));
+        ResponseContentSupplier supplier = new ResponseContentSupplier(ResponseHandle.LEAVE_OPEN, response);
+
+        assertSame(failure, assertThrows(IOException.class, supplier::close));
     }
 
     @Test

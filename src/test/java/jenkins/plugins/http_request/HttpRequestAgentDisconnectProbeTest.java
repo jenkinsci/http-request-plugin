@@ -55,6 +55,9 @@ class HttpRequestAgentDisconnectProbeTest extends HttpRequestTestBase {
                         }
                         echo('Status after agent disconnect: ' + response.status)
                         echo('Header after agent disconnect: ' + response.headers['X-Disconnect-Probe'][0])
+                        response.close()
+                        response.close()
+                        echo('Response closed twice after agent disconnect')
                     }
                     """.formatted(AGENT_NAME, server.getLocalPort(), j.jenkins.getSelfLabel().getName(),
                             READY, CONTINUE), true));
@@ -103,6 +106,7 @@ class HttpRequestAgentDisconnectProbeTest extends HttpRequestTestBase {
                 j.assertBuildStatusSuccess(scheduled.get(30, SECONDS));
                 j.assertLogContains("Status after agent disconnect: 202", run);
                 j.assertLogContains("Header after agent disconnect: retained", run);
+                j.assertLogContains("Response closed twice after agent disconnect", run);
                 assertTrue(agents.isAlive(AGENT_NAME), "The agent JVM must remain alive through the metadata assertions");
                 System.out.println("The agent process survived and Pipeline read status 202 and X-Disconnect-Probe: retained.");
                 assertTrue(socketClosed, "The HTTP socket stayed open for 15 seconds after the Remoting channel closed");

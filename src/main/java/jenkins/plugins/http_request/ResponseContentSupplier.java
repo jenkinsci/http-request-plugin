@@ -33,6 +33,7 @@ import org.apache.commons.io.IOUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import hudson.remoting.Channel;
+import hudson.remoting.ChannelClosedException;
 import hudson.remoting.RemoteInputStream;
 
 /**
@@ -234,8 +235,17 @@ public class ResponseContentSupplier implements Serializable, AutoCloseable {
         if (httpclient != null) {
             httpclient.close();
         }
-        if (contentStream != null) {
-            contentStream.close();
+        InputStream stream = contentStream;
+        if (stream != null) {
+            try {
+                stream.close();
+            } catch (ChannelClosedException e) {
+                if (!(stream instanceof RemoteInputStream)) {
+                    throw e;
+                }
+                // The agent's channel listener owns cleanup after disconnect.
+                contentStream = null;
+            }
         }
     }
 
