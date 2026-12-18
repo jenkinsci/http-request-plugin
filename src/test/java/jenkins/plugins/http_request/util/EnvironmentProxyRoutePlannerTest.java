@@ -66,6 +66,16 @@ class EnvironmentProxyRoutePlannerTest {
     }
 
     @Test
+    void noProxyMatchesEquivalentIpv6AddressesAtTheConfiguredPort() throws Exception {
+        EnvironmentProxyRoutePlanner planner = new EnvironmentProxyRoutePlanner(
+                Map.of("HTTP_PROXY", "http-proxy.example:8080", "NO_PROXY", "[0:0:0:0:0:0:0:1]:8080"), null);
+
+        assertNull(proxyFor(planner, "http://[::1]:8080"));
+        assertEquals(HTTP_PROXY, proxyFor(planner, "http://[::1]:8081"));
+        assertEquals(HTTP_PROXY, proxyFor(planner, "http://[::2]:8080"));
+    }
+
+    @Test
     void fallsBackToJvmProxyOnlyWhenConfigured() throws Exception {
         Map<String, String> environment = Map.of("HTTP_PROXY", "http-proxy.example:8080");
 

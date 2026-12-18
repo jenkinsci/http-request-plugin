@@ -1,8 +1,11 @@
 package jenkins.plugins.http_request.util;
 
+import java.net.Inet6Address;
+import java.net.InetAddress;
 import java.net.ProxySelector;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.UnknownHostException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -90,6 +93,16 @@ public final class EnvironmentProxyRoutePlanner extends SystemDefaultRoutePlanne
             host = host.substring(1, host.length() - 1);
         } else if (host.endsWith(".")) {
             host = host.substring(0, host.length() - 1);
+        }
+        if (host.indexOf('%') < 0 && InetAddressUtils.isIPv6(host)) {
+            try {
+                InetAddress address = InetAddress.getByName(host);
+                if (address instanceof Inet6Address) {
+                    return address.getHostAddress();
+                }
+            } catch (UnknownHostException ignored) {
+                // Keep the input spelling if Java cannot parse the literal.
+            }
         }
         return host.toLowerCase(Locale.ROOT);
     }
