@@ -1,6 +1,7 @@
 package jenkins.plugins.http_request;
 
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -11,6 +12,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinTask;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
 import org.apache.hc.core5.http.ClassicHttpResponse;
@@ -19,12 +23,15 @@ import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.HttpHeaders;
 import org.apache.hc.core5.http.HttpResponse;
+import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.jenkinsci.plugins.scriptsecurity.sandbox.whitelists.Whitelisted;
 
 import org.apache.commons.io.IOUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import hudson.remoting.Channel;
+import hudson.remoting.RemoteInputStream;
 
 /**
  * A container for the Http Response.
@@ -145,6 +152,79 @@ public class ResponseContentSupplier implements Serializable, AutoCloseable {
         for (Header respHeader : respHeaders) {
             List<String> hs = headers.computeIfAbsent(respHeader.getName(), k -> new ArrayList<>());
             hs.add(respHeader.getValue());
+        }
+    }
+
+    @Serial
+    private Object writeReplace() {
+        Channel channel = Channel.current();
+        if (httpclient == null || contentStream == null || channel == null) {
+            return this;
+        }
+
+        RemoteInputStream stream = new RemoteInputStream(
+                new ChannelOwnedStream(channel, contentStream, httpclient),
+                RemoteInputStream.Flag.NOT_GREEDY, RemoteInputStream.Flag.MANUAL_UNEXPORT);
+        return new StreamedResponse(status, headers, charset, stream);
+    }
+
+    private static final class ChannelOwnedStream extends FilterInputStream {
+        private final Channel channel;
+        private final CloseableHttpClient client;
+        private final ForkJoinPool cleanupExecutor;
+        private final ForkJoinTask<?> cleanup;
+        private final AtomicBoolean closed = new AtomicBoolean();
+        private final Channel.Listener listener = new Channel.Listener() {
+            @Override
+            public void onClosed(Channel ignored, IOException cause) {
+                ChannelOwnedStream.this.close();
+            }
+        };
+
+        ChannelOwnedStream(Channel channel, InputStream stream, CloseableHttpClient client) {
+            super(stream);
+            this.channel = channel;
+            this.client = client;
+            cleanupExecutor = ForkJoinPool.commonPool();
+            cleanup = ForkJoinTask.adapt(this::closeConnection);
+            channel.addListener(listener);
+            if (channel.isClosingOrClosed()) {
+                close();
+            }
+        }
+
+        @Override
+        public void close() {
+            if (closed.compareAndSet(false, true)) {
+                channel.removeListener(listener);
+                // Submit the prepared cleanup without linking or closing the client on the reader thread.
+                cleanupExecutor.execute(cleanup);
+            }
+        }
+
+        private void closeConnection() {
+            try {
+                client.close(CloseMode.IMMEDIATE);
+            } finally {
+                IOUtils.closeQuietly(in);
+            }
+        }
+    }
+
+    // Rebuild the response with a transient stream so Pipeline persistence keeps only its metadata.
+    private record StreamedResponse(int status, Map<String, List<String>> headers, String charset,
+                                    RemoteInputStream stream) implements Serializable {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        @Serial
+        private Object readResolve() {
+            ResponseContentSupplier response = new ResponseContentSupplier(null, status);
+            response.headers.putAll(headers);
+            response.charset = charset;
+            response.responseHandle = ResponseHandle.LEAVE_OPEN;
+            response.contentStream = stream;
+            return response;
         }
     }
 
