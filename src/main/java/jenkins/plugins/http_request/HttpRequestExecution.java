@@ -529,14 +529,13 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         //timeout
         RequestConfig config;
         if (timeout > 0) {
-            int t = timeout * 1000;
             config = RequestConfig.custom()
-                    .setResponseTimeout(t, TimeUnit.MILLISECONDS)
-                    .setConnectionRequestTimeout(t, TimeUnit.MILLISECONDS)
+                    .setResponseTimeout(timeout, TimeUnit.SECONDS)
+                    .setConnectionRequestTimeout(timeout, TimeUnit.SECONDS)
                     .build();
 
             ConnectionConfig connectionConfig = ConnectionConfig.custom()
-                    .setConnectTimeout(t, TimeUnit.MILLISECONDS)
+                    .setConnectTimeout(timeout, TimeUnit.SECONDS)
                     .build();
             connectionManager.setDefaultConnectionConfig(connectionConfig);
         } else {
