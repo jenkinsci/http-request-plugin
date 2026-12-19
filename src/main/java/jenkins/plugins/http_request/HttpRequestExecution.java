@@ -482,9 +482,10 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             ResponseContentSupplier response = executeRequest(httpclient, clientUtil, httpRequestBase, context);
             processResponse(response);
 
-            responseHandle = this.responseHandle;
-            if (responseHandle == ResponseHandle.LEAVE_OPEN) {
+            if (this.responseHandle == ResponseHandle.LEAVE_OPEN && outputFile == null
+                    && response.getContentStream() != null) {
                 response.setHttpClient(httpclient);
+                responseHandle = ResponseHandle.LEAVE_OPEN;
             }
             return response;
         } finally {

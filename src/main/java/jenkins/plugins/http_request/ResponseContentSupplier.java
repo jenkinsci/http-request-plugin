@@ -1,6 +1,7 @@
 package jenkins.plugins.http_request;
 
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -11,7 +12,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinTask;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.ContentType;
@@ -19,12 +25,16 @@ import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.HttpHeaders;
 import org.apache.hc.core5.http.HttpResponse;
-import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.core5.io.CloseMode;
+import org.apache.hc.core5.io.Closer;
 import org.jenkinsci.plugins.scriptsecurity.sandbox.whitelists.Whitelisted;
 
 import org.apache.commons.io.IOUtils;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import hudson.remoting.Channel;
+import hudson.remoting.ChannelClosedException;
+import hudson.remoting.RemoteInputStream;
 
 /**
  * A container for the Http Response.
@@ -148,6 +158,73 @@ public class ResponseContentSupplier implements Serializable, AutoCloseable {
         }
     }
 
+    @Serial
+    private Object writeReplace() {
+        Channel channel = Channel.current();
+        if (httpclient == null || contentStream == null || channel == null) {
+            return this;
+        }
+
+        RemoteInputStream stream = new RemoteInputStream(
+                new ChannelOwnedStream(channel, contentStream, httpclient),
+                RemoteInputStream.Flag.NOT_GREEDY, RemoteInputStream.Flag.MANUAL_UNEXPORT);
+        return new StreamedResponse(status, headers, charset, stream);
+    }
+
+    private static final class ChannelOwnedStream extends FilterInputStream {
+        private final Channel channel;
+        private final ForkJoinPool cleanupExecutor;
+        private final ForkJoinTask<?> cleanup;
+        private final AtomicBoolean closed = new AtomicBoolean();
+        private final Channel.Listener listener = new Channel.Listener() {
+            @Override
+            public void onClosed(Channel ignored, IOException cause) {
+                ChannelOwnedStream.this.close();
+            }
+        };
+
+        ChannelOwnedStream(Channel channel, InputStream stream, CloseableHttpClient client) {
+            super(stream);
+            this.channel = channel;
+            cleanupExecutor = ForkJoinPool.commonPool();
+            // Resolve HttpCore's socket closer and the close mode while the channel can still load classes.
+            BiConsumer<CloseableHttpClient, CloseMode> closeClient = Closer::close;
+            CloseMode mode = CloseMode.IMMEDIATE;
+            // Abandon the connection without draining an unfinished HTTP entity.
+            cleanup = ForkJoinTask.adapt(() -> closeClient.accept(client, mode));
+            channel.addListener(listener);
+            if (channel.isClosingOrClosed()) {
+                close();
+            }
+        }
+
+        @Override
+        public void close() {
+            if (closed.compareAndSet(false, true)) {
+                channel.removeListener(listener);
+                // Submit the prepared cleanup without linking or closing the client on the reader thread.
+                cleanupExecutor.execute(cleanup);
+            }
+        }
+    }
+
+    // Rebuild the response with a transient stream so Pipeline persistence keeps only its metadata.
+    private record StreamedResponse(int status, Map<String, List<String>> headers, String charset,
+                                    RemoteInputStream stream) implements Serializable {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        @Serial
+        private Object readResolve() {
+            ResponseContentSupplier response = new ResponseContentSupplier(null, status);
+            response.headers.putAll(headers);
+            response.charset = charset;
+            response.responseHandle = ResponseHandle.LEAVE_OPEN;
+            response.contentStream = stream;
+            return response;
+        }
+    }
+
     @Override
     public String toString() {
         return "Status: " + this.status;
@@ -158,8 +235,17 @@ public class ResponseContentSupplier implements Serializable, AutoCloseable {
         if (httpclient != null) {
             httpclient.close();
         }
-        if (contentStream != null) {
-            contentStream.close();
+        InputStream stream = contentStream;
+        if (stream != null) {
+            try {
+                stream.close();
+            } catch (ChannelClosedException e) {
+                if (!(stream instanceof RemoteInputStream)) {
+                    throw e;
+                }
+                // The agent's channel listener owns cleanup after disconnect.
+                contentStream = null;
+            }
         }
     }
 
