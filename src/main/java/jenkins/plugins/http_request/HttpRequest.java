@@ -382,7 +382,7 @@ public class HttpRequest extends Builder {
     String resolveUrl(EnvVars envVars,
                       AbstractBuild<?, ?> build, TaskListener listener) throws IOException {
         String url = envVars.expand(getUrl());
-        if (Boolean.TRUE.equals(getPassBuildParameters()) && getHttpMode() == HttpMode.GET) {
+        if (Boolean.TRUE.equals(getPassBuildParameters()) && usesQueryBuildParameters()) {
             List<HttpRequestNameValuePair> params = createParams(envVars, build, listener);
             if (!params.isEmpty()) {
                 url = HttpClientUtil.appendParamsToUrl(url, params);
@@ -413,13 +413,19 @@ public class HttpRequest extends Builder {
     String resolveBody(EnvVars envVars,
                       AbstractBuild<?, ?> build, TaskListener listener) throws IOException {
         String body = envVars.expand(getRequestBody());
-        if ((body == null || body.isEmpty()) && Boolean.TRUE.equals(getPassBuildParameters())) {
+        if ((body == null || body.isEmpty()) && Boolean.TRUE.equals(getPassBuildParameters())
+                && !usesQueryBuildParameters()) {
             List<HttpRequestNameValuePair> params = createParams(envVars, build, listener);
             if (!params.isEmpty()) {
                 body = HttpClientUtil.paramsToString(params);
             }
         }
         return body;
+    }
+
+    private boolean usesQueryBuildParameters() {
+        HttpMode mode = getHttpMode();
+        return mode == HttpMode.GET || mode == HttpMode.HEAD || mode == HttpMode.OPTIONS;
     }
 
     FilePath resolveOutputFile(EnvVars envVars, AbstractBuild<?,?> build) {
