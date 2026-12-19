@@ -429,10 +429,10 @@ public class HttpRequest extends Builder {
     }
 
     FilePath resolveOutputFile(EnvVars envVars, AbstractBuild<?,?> build) {
-        if (outputFile == null || outputFile.trim().isEmpty()) {
+        String filePath = envVars.expand(outputFile);
+        if (filePath == null || filePath.trim().isEmpty()) {
             return null;
         }
-        String filePath = envVars.expand(outputFile);
         FilePath workspace = build.getWorkspace();
         if (workspace == null) {
             throw new IllegalStateException("Could not find workspace to save file outputFile: " + outputFile);
@@ -445,10 +445,10 @@ public class HttpRequest extends Builder {
     }
 
     private static FilePath resolveUploadFileInternal(String path, EnvVars envVars, AbstractBuild<?, ?> build) {
-        if (path == null || path.trim().isEmpty()) {
+        String filePath = envVars.expand(path);
+        if (filePath == null || filePath.trim().isEmpty()) {
             return null;
         }
-        String filePath = envVars.expand(path);
         try {
             FilePath workspace = build.getWorkspace();
             if (workspace == null) {
