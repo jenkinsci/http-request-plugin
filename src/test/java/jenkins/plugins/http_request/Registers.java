@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Enumeration;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.servlet.ServletException;
 
@@ -358,6 +359,30 @@ class Registers {
                         responseText, callback);
             }
         });
+    }
+
+    /**
+     * Accepts form data and decodes each part with the charset of its Content-Type, or else as UTF-8.
+     *
+     * @return the received text by part name, and the content type by part name + " Content-Type", filled in when the request arrives
+     */
+    static Map<String, String> registerFormDataText(String... names) {
+        Map<String, String> received = new ConcurrentHashMap<>();
+        registerHandler("/formDataText", HttpMode.POST, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                String contentType = request.getHeaders().get(HttpHeader.CONTENT_TYPE);
+                MultiPartFormData.Parts parts = MultiPartFormData.getParts(request, request, contentType, new MultiPartConfig.Builder().build());
+                for (String name : names) {
+                    MultiPart.Part part = parts.getFirst(name);
+                    ContentType partType = ContentType.parse(part.getHeaders().get(HttpHeader.CONTENT_TYPE));
+                    received.put(name + " Content-Type", partType.toString());
+                    received.put(name, part.getContentAsString(partType.getCharset(StandardCharsets.UTF_8)));
+                }
+                return okAllIsWell(response, callback);
+            }
+        });
+        return received;
     }
 
     static void registerUnwrappedPutFileUpload(final File uploadFile, final String responseText) {
