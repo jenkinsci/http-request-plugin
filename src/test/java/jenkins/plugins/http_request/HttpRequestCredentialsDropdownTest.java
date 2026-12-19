@@ -6,26 +6,33 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 
+import java.io.InputStream;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import com.cloudbees.plugins.credentials.Credentials;
 import com.cloudbees.plugins.credentials.CredentialsScope;
+import com.cloudbees.plugins.credentials.SecretBytes;
 import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
 import com.cloudbees.plugins.credentials.domains.Domain;
 import com.cloudbees.plugins.credentials.domains.HostnameSpecification;
+import com.cloudbees.plugins.credentials.impl.CertificateCredentialsImpl;
 import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 
 import hudson.model.Describable;
 import hudson.model.Descriptor;
 import hudson.model.FreeStyleProject;
 import hudson.model.Job;
+import hudson.util.Secret;
 
+import jenkins.plugins.http_request.auth.FormAuthentication;
 import org.htmlunit.HttpMethod;
 import org.htmlunit.WebRequest;
 import org.htmlunit.WebResponse;
+import org.jenkinsci.plugins.plaincredentials.impl.StringCredentialsImpl;
 import org.jenkinsci.plugins.workflow.job.WorkflowJob;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +47,11 @@ import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 class HttpRequestCredentialsDropdownTest {
 
     private static final String CREDENTIALS_ID = "dropdown-test";
+    private static final String CERTIFICATE_ID = "client-certificate";
+    private static final String SCOPED_CERTIFICATE_ID = "localhost-certificate";
+    private static final String UNRELATED_CERTIFICATE_ID = "unrelated-certificate";
+    private static final String SECRET_TEXT_ID = "header-token";
+    private static final String FORM_KEY_NAME = "form-login";
 
     private JenkinsRule j;
 
@@ -47,23 +59,28 @@ class HttpRequestCredentialsDropdownTest {
     void init(JenkinsRule j) throws Exception {
         this.j = j;
         Map<Domain, List<Credentials>> credentials = new HashMap<>();
-        credentials.put(Domain.global(), List.of(
-                new UsernamePasswordCredentialsImpl(CredentialsScope.GLOBAL, CREDENTIALS_ID, "", "user", "password")));
+        try (InputStream keystore = Objects.requireNonNull(getClass().getResourceAsStream("test.p12"))) {
+            SecretBytes bytes = SecretBytes.fromRawBytes(keystore.readAllBytes());
+            credentials.put(Domain.global(), List.of(credential(CREDENTIALS_ID),
+                    certificate(CERTIFICATE_ID, bytes),
+                    new StringCredentialsImpl(CredentialsScope.GLOBAL, SECRET_TEXT_ID, "", Secret.fromString("test-token"))));
+            credentials.put(domain("localhost"), List.of(certificate(SCOPED_CERTIFICATE_ID, bytes)));
+            credentials.put(domain("unrelated.test"), List.of(certificate(UNRELATED_CERTIFICATE_ID, bytes)));
+        }
         SystemCredentialsProvider.getInstance().setDomainCredentialsMap(credentials);
+        HttpRequestGlobalConfig.get().setFormAuthentications(List.of(new FormAuthentication(FORM_KEY_NAME, List.of())));
     }
 
     @Test
     void buildStepDropdownsAreServedToPostOnly() throws Exception {
         FreeStyleProject project = j.createFreeStyleProject();
-        assertServedToPostOnly(project, HttpRequest.class, "fillAuthenticationItems");
-        assertServedToPostOnly(project, HttpRequest.class, "fillProxyAuthenticationItems");
+        assertAuthenticationAndProxyChoices(project, HttpRequest.class);
     }
 
     @Test
     void pipelineStepDropdownsAreServedToPostOnly() throws Exception {
         WorkflowJob project = j.createProject(WorkflowJob.class, "proj");
-        assertServedToPostOnly(project, HttpRequestStep.class, "fillAuthenticationItems");
-        assertServedToPostOnly(project, HttpRequestStep.class, "fillProxyAuthenticationItems");
+        assertAuthenticationAndProxyChoices(project, HttpRequestStep.class);
     }
 
     @Test
@@ -103,7 +120,28 @@ class HttpRequestCredentialsDropdownTest {
         return new UsernamePasswordCredentialsImpl(CredentialsScope.GLOBAL, id, "", "user", "password");
     }
 
-    private void assertServedToPostOnly(Job<?, ?> project, Class<? extends Describable<?>> type, String method)
+    private static Credentials certificate(String id, SecretBytes bytes) {
+        return new CertificateCredentialsImpl(CredentialsScope.GLOBAL, id, "", "password",
+                new CertificateCredentialsImpl.UploadedKeyStoreSource(null, bytes));
+    }
+
+    private void assertAuthenticationAndProxyChoices(Job<?, ?> project, Class<? extends Describable<?>> type)
+            throws Exception {
+        String authentication = assertServedToPostOnly(project, type, "fillAuthenticationItems");
+        assertThat(authentication, containsString(CERTIFICATE_ID));
+        assertThat(authentication, containsString(SCOPED_CERTIFICATE_ID));
+        assertThat(authentication, containsString(FORM_KEY_NAME));
+        assertThat(authentication, not(containsString(UNRELATED_CERTIFICATE_ID)));
+        assertThat(authentication, not(containsString(SECRET_TEXT_ID)));
+
+        String proxyAuthentication = assertServedToPostOnly(project, type, "fillProxyAuthenticationItems");
+        assertThat(proxyAuthentication, not(containsString(CERTIFICATE_ID)));
+        assertThat(proxyAuthentication, not(containsString(SCOPED_CERTIFICATE_ID)));
+        assertThat(proxyAuthentication, not(containsString(FORM_KEY_NAME)));
+        assertThat(proxyAuthentication, not(containsString(SECRET_TEXT_ID)));
+    }
+
+    private String assertServedToPostOnly(Job<?, ?> project, Class<? extends Describable<?>> type, String method)
             throws Exception {
         Descriptor<?> descriptor = j.jenkins.getDescriptorOrDie(type);
         URL url = new URL(j.getURL(), project.getUrl() + descriptor.getDescriptorUrl() + "/" + method
@@ -117,5 +155,6 @@ class HttpRequestCredentialsDropdownTest {
 
         WebResponse get = wc.loadWebResponse(new WebRequest(url, HttpMethod.GET));
         assertThat(method + " rejects GET", get.getStatusCode(), anyOf(is(404), is(405)));
+        return post.getContentAsString();
     }
 }
