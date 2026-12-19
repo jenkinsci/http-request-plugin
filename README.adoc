@@ -384,6 +384,14 @@ image::docs/images/configure-http-request-global.png[]
 
 image::docs/images/configure-http-request-build-step.png[]
 
+== Configure a Freestyle post-build action
+
+Add *HTTP Request* under *Post-build Actions* in a Freestyle job to send a request after the build steps have run.
+Place it after any post-build actions that record test results or otherwise change the build result.
+For example, choose POST as the HTTP mode, enter a webhook URL, and set the request body to notify another service that the build has finished.
+The post-build action uses the same options as the HTTP Request build step, including response validation and saving the response to a file.
+A rejected response can fail the build.
+
 == HTTP Request Parameters
 
 Parameters are escaped, which means if you try to pass another value inside a value, it will not 
