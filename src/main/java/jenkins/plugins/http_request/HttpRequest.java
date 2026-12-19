@@ -45,6 +45,7 @@ import hudson.util.ListBoxModel.Option;
 
 import jenkins.plugins.http_request.auth.FormAuthentication;
 import jenkins.plugins.http_request.util.HttpClientUtil;
+import jenkins.plugins.http_request.util.HttpRequestCredentialHeader;
 import jenkins.plugins.http_request.util.HttpRequestFormDataPart;
 import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
 
@@ -78,6 +79,7 @@ public class HttpRequest extends Builder {
     private Boolean followRedirects = DescriptorImpl.followRedirects;
     private boolean useNtlm                   = DescriptorImpl.useNtlm;
     private List<HttpRequestNameValuePair> customHeaders = DescriptorImpl.customHeaders;
+    private List<HttpRequestCredentialHeader> credentialHeaders = Collections.emptyList();
     private List<HttpRequestFormDataPart> formData = DescriptorImpl.formData;
 
     @DataBoundConstructor
@@ -271,6 +273,15 @@ public class HttpRequest extends Builder {
         this.customHeaders = customHeaders;
     }
 
+    public List<HttpRequestCredentialHeader> getCredentialHeaders() {
+        return credentialHeaders;
+    }
+
+    @DataBoundSetter
+    public void setCredentialHeaders(List<HttpRequestCredentialHeader> credentialHeaders) {
+        this.credentialHeaders = credentialHeaders == null ? Collections.emptyList() : List.copyOf(credentialHeaders);
+    }
+
     public List<HttpRequestFormDataPart> getFormData() {
         return formData;
     }
@@ -317,6 +328,9 @@ public class HttpRequest extends Builder {
     protected Object readResolve() {
         if (customHeaders == null) {
             customHeaders = DescriptorImpl.customHeaders;
+        }
+        if (credentialHeaders == null) {
+            credentialHeaders = Collections.emptyList();
         }
         if (formData == null) {
             formData = DescriptorImpl.formData;

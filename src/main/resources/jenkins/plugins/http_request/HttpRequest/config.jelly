@@ -39,6 +39,9 @@
             <f:entry title="Custom headers">
                 <f:repeatableProperty field="customHeaders" />
             </f:entry>
+            <f:entry field="credentialHeaders" title="Credential-backed headers">
+                <f:repeatableProperty field="credentialHeaders" />
+            </f:entry>
         </f:section>
         <f:section title="Body">
             <f:entry field="passBuildParameters" title="Pass build params to URL?" help="/plugin/http_request/help-passBuildParameters.html">
