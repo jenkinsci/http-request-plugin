@@ -511,6 +511,7 @@ public class HttpRequest extends Builder {
         return useNtlm;
     }
 
+    @DataBoundSetter
     public void setUseNtlm(boolean useNtlm) {
         this.useNtlm = useNtlm;
     }

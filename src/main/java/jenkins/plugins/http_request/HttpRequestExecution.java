@@ -483,6 +483,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             }
 
             HttpClientContext context = HttpClientContext.create();
+            context.setRequestConfig(defaultRequestConfig);
             httpclient = auth(clientBuilder, httpRequestBase, context);
             if (disableRedirects) {
                 // Apply the opt-out after any form authentication requests finish.
