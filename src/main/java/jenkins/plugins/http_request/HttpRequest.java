@@ -632,8 +632,11 @@ public class HttpRequest extends Builder {
             }
 
             String[] codes = value.split(",");
+            if (codes.length == 0) {
+                throw new IllegalArgumentException("At least one response code must be specified");
+            }
             for (String code : codes) {
-                String[] fromTo = code.trim().split(":");
+                String[] fromTo = code.trim().split(":", -1);
                 if (fromTo.length > 2) {
                     throw new IllegalArgumentException(String.format("Code %s should be an interval from:to or a single value", code));
                 }
