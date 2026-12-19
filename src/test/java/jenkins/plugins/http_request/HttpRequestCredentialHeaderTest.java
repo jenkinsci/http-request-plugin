@@ -2,13 +2,19 @@ package jenkins.plugins.http_request;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.cloudbees.plugins.credentials.CredentialsProvider;
 import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
 import hudson.model.FreeStyleProject;
+import hudson.model.Fingerprint;
 import hudson.model.Items;
 import hudson.model.Label;
 import hudson.model.Result;
+import hudson.model.Run;
 import hudson.util.Secret;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,7 +41,8 @@ class HttpRequestCredentialHeaderTest extends HttpRequestTestBase {
 
     @Test
     void sendsHeadersOnAnAgentAndMasksTheirValues() throws Exception {
-        registerSecret();
+        StringCredentialsImpl credential = registerSecret();
+        assertNull(CredentialsProvider.getFingerprintOf(credential));
         AtomicReference<String> authorization = new AtomicReference<>();
         AtomicReference<String> apiKey = new AtomicReference<>();
         registerHandler("/headers", HttpMode.GET, new SimpleHandler() {
@@ -65,6 +72,7 @@ class HttpRequestCredentialHeaderTest extends HttpRequestTestBase {
         j.assertLogContains("X-Api-Key: *****", run);
         j.assertLogContains("Received *****", run);
         j.assertLogNotContains(TOKEN, run);
+        assertTracked(credential, run);
     }
 
     @Test
@@ -132,7 +140,8 @@ class HttpRequestCredentialHeaderTest extends HttpRequestTestBase {
 
     @Test
     void sendsAndMasksCredentialHeadersInFreestyleBuildAndPostBuildActions() throws Exception {
-        registerSecret();
+        StringCredentialsImpl credential = registerSecret();
+        assertNull(CredentialsProvider.getFingerprintOf(credential));
         List<String> authorization = Collections.synchronizedList(new ArrayList<>());
         List<String> apiKeys = Collections.synchronizedList(new ArrayList<>());
         List<String> entryPoints = Collections.synchronizedList(new ArrayList<>());
@@ -164,6 +173,7 @@ class HttpRequestCredentialHeaderTest extends HttpRequestTestBase {
         j.assertLogContains("X-Api-Key: *****", build);
         j.assertLogContains("Received *****", build);
         j.assertLogNotContains(TOKEN, build);
+        assertTracked(credential, build);
     }
 
     @Test
@@ -270,9 +280,19 @@ class HttpRequestCredentialHeaderTest extends HttpRequestTestBase {
         return request;
     }
 
-    private static void registerSecret() {
-        SystemCredentialsProvider.getInstance().getCredentials().add(
-                new StringCredentialsImpl(CredentialsScope.GLOBAL, "api-token", "", Secret.fromString(TOKEN)));
+    private static StringCredentialsImpl registerSecret() {
+        StringCredentialsImpl credential =
+                new StringCredentialsImpl(CredentialsScope.GLOBAL, "api-token", "", Secret.fromString(TOKEN));
+        SystemCredentialsProvider.getInstance().getCredentials().add(credential);
+        return credential;
+    }
+
+    private static void assertTracked(StringCredentialsImpl credential, Run<?, ?> run) throws Exception {
+        Fingerprint fingerprint = CredentialsProvider.getFingerprintOf(credential);
+        assertNotNull(fingerprint, "Credential usage should be tracked");
+        Fingerprint.RangeSet usage = fingerprint.getRangeSet(run.getParent());
+        assertNotNull(usage);
+        assertTrue(usage.includes(run.getNumber()));
     }
 
     private static void registerRedirect(String path, String location) {
