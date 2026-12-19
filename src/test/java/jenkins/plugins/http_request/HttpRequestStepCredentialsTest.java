@@ -1,7 +1,10 @@
 package jenkins.plugins.http_request;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.cloudbees.plugins.credentials.CredentialsProvider;
@@ -24,8 +27,11 @@ import hudson.model.Result;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.util.Collections;
+import java.util.concurrent.TimeoutException;
 
 import hudson.model.Slave;
 import jenkins.model.Jenkins;
@@ -38,7 +44,10 @@ import org.jenkinsci.plugins.workflow.job.WorkflowRun;
 import org.htmlunit.html.HtmlPage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.jvnet.hudson.test.Issue;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
@@ -653,6 +662,40 @@ class HttpRequestStepCredentialsTest extends HttpRequestTestBase {
         // Got to the end?
         j.assertLogContains("HTTP Request Plugin Response: ", run);
         j.assertLogContains("Using authentication: myCert", run);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @Timeout(80)
+    void timeoutAppliesDuringConnectionSetup(boolean useCertificate) throws Exception {
+        if (useCertificate) {
+            prepareUploadedKeystore();
+        }
+        try (var server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            server.setSoTimeout(30_000);
+            WorkflowJob job = j.createProject(WorkflowJob.class);
+            String authentication = useCertificate ? ", authentication: 'myCert'" : "";
+            job.setDefinition(new CpsFlowDefinition(
+                    "httpRequest url: 'https://127.0.0.1:" + server.getLocalPort() + "', timeout: 1" + authentication,
+                    true));
+            var scheduled = job.scheduleBuild2(0);
+            assertNotNull(scheduled);
+            boolean finished;
+            try (var socket = server.accept()) {
+                socket.setSoTimeout(5_000);
+                assertTrue(socket.getInputStream().read() >= 0, "Connection setup must begin");
+                // The test server deliberately waits before completing connection setup.
+                try {
+                    scheduled.get(5, SECONDS);
+                    finished = true;
+                } catch (TimeoutException delayed) {
+                    finished = false;
+                }
+            }
+            WorkflowRun run = j.assertBuildStatus(Result.FAILURE, scheduled.get(20, SECONDS));
+            assertTrue(finished, "The configured request timeout must apply during connection setup");
+            j.assertLogContains("timed out", run);
+        }
     }
 
     /** Simplified version of simple/trusted tests with "myCert" credential id,

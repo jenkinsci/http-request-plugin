@@ -23,6 +23,7 @@ import org.apache.hc.core5.ssl.TrustStrategy;
 import com.cloudbees.plugins.credentials.common.StandardCertificateCredentials;
 
 import hudson.Util;
+import jenkins.plugins.http_request.util.HttpClientUtil;
 
 public class CertificateAuthentication implements Authenticator {
 
@@ -30,14 +31,20 @@ public class CertificateAuthentication implements Authenticator {
 
     private final boolean ignoreSslErrors;
 
+    private final Integer timeout;
+
     public CertificateAuthentication(StandardCertificateCredentials credentials) {
-        this.credentials = credentials;
-        this.ignoreSslErrors = false;
+        this(credentials, false);
     }
 
     public CertificateAuthentication(StandardCertificateCredentials credentials, boolean ignoreSslErrors) {
+        this(credentials, ignoreSslErrors, null);
+    }
+
+    public CertificateAuthentication(StandardCertificateCredentials credentials, boolean ignoreSslErrors, Integer timeout) {
         this.credentials = credentials;
         this.ignoreSslErrors = ignoreSslErrors;
+        this.timeout = timeout;
     }
 
     @Override
@@ -99,6 +106,9 @@ public class CertificateAuthentication implements Authenticator {
                             .register("http", new PlainConnectionSocketFactory())
                             .build();
             PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManager(socketFactoryRegistry);
+            if (timeout != null) {
+                HttpClientUtil.configureConnectionTimeout(connectionManager, timeout);
+            }
             clientBuilder.setConnectionManager(connectionManager);
             logger.println("Set SSL context and socket factory for the HTTP client builder");
 
