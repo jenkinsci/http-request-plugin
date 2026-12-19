@@ -1,11 +1,15 @@
 package jenkins.plugins.http_request;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import hudson.util.FormValidation;
 import java.util.List;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * @author Martin Mosegaard Amdisen
@@ -41,6 +45,20 @@ class HttpRequestDescriptorImplTest {
     void parseToRangeShouldAcceptWhitespaceAroundEndpoints() {
         List<IntStream> ranges = HttpRequest.DescriptorImpl.parseToRange(" 201, 300 : 302 , 404 ");
         assertEquals(List.of(List.of(201), List.of(300, 301, 302), List.of(404)),
+                ranges.stream().map(HttpRequestDescriptorImplTest::streamToList).toList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {":", "200:", ",", "200::", "200:300:", ":200", "300:200", "200,,300"})
+    void rejectsMalformedResponseCodes(String value) {
+        assertEquals(FormValidation.Kind.ERROR, HttpRequest.DescriptorImpl.checkValidResponseCodes(value).kind);
+        assertThrows(IllegalArgumentException.class, () -> HttpRequest.DescriptorImpl.parseToRange(value));
+    }
+
+    @Test
+    void preservesExistingTrailingCommaBehavior() {
+        List<IntStream> ranges = HttpRequest.DescriptorImpl.parseToRange("200,201:202,");
+        assertEquals(List.of(List.of(200), List.of(201, 202)),
                 ranges.stream().map(HttpRequestDescriptorImplTest::streamToList).toList());
     }
 

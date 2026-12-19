@@ -75,6 +75,9 @@
         <f:entry field="authentication" title="Authenticate" help="/plugin/http_request/help-authentication.html">
             <f:select />
         </f:entry>
+        <f:entry field="useNtlm" title="Use NTLM authentication" help="/plugin/http_request/help-useNtlm.html">
+            <f:checkbox />
+        </f:entry>
         <f:entry field="useSystemProperties" title="Use system properties" help="/plugin/http_request/use-system-properties.html">
             <f:booleanRadio />
         </f:entry>

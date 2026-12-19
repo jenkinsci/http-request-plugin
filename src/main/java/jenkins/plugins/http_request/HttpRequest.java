@@ -429,10 +429,10 @@ public class HttpRequest extends Builder {
     }
 
     FilePath resolveOutputFile(EnvVars envVars, AbstractBuild<?,?> build) {
-        if (outputFile == null || outputFile.trim().isEmpty()) {
+        String filePath = envVars.expand(outputFile);
+        if (filePath == null || filePath.trim().isEmpty()) {
             return null;
         }
-        String filePath = envVars.expand(outputFile);
         FilePath workspace = build.getWorkspace();
         if (workspace == null) {
             throw new IllegalStateException("Could not find workspace to save file outputFile: " + outputFile);
@@ -445,10 +445,10 @@ public class HttpRequest extends Builder {
     }
 
     private static FilePath resolveUploadFileInternal(String path, EnvVars envVars, AbstractBuild<?, ?> build) {
-        if (path == null || path.trim().isEmpty()) {
+        String filePath = envVars.expand(path);
+        if (filePath == null || filePath.trim().isEmpty()) {
             return null;
         }
-        String filePath = envVars.expand(path);
         try {
             FilePath workspace = build.getWorkspace();
             if (workspace == null) {
@@ -511,6 +511,7 @@ public class HttpRequest extends Builder {
         return useNtlm;
     }
 
+    @DataBoundSetter
     public void setUseNtlm(boolean useNtlm) {
         this.useNtlm = useNtlm;
     }
@@ -631,8 +632,11 @@ public class HttpRequest extends Builder {
             }
 
             String[] codes = value.split(",");
+            if (codes.length == 0) {
+                throw new IllegalArgumentException("At least one response code must be specified");
+            }
             for (String code : codes) {
-                String[] fromTo = code.trim().split(":");
+                String[] fromTo = code.trim().split(":", -1);
                 if (fromTo.length > 2) {
                     throw new IllegalArgumentException(String.format("Code %s should be an interval from:to or a single value", code));
                 }
