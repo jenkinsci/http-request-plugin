@@ -568,20 +568,31 @@ public class HttpRequest extends Builder {
 
         @POST
         public ListBoxModel doFillProxyAuthenticationItems(@AncestorInPath Item project,
+                                                           @QueryParameter String httpProxy,
                                                            @QueryParameter String url) {
-            return fillProxyAuthenticationItems(project, url);
+            return fillProxyAuthenticationItems(project, httpProxy, url);
         }
 
         public static ListBoxModel fillProxyAuthenticationItems(Item project, String url) {
+            return fillProxyAuthenticationItems(project, null, url);
+        }
+
+        public static ListBoxModel fillProxyAuthenticationItems(Item project, String httpProxy, String url) {
             if (project == null || !project.hasPermission(Item.CONFIGURE)) {
                 return new StandardListBoxModel();
-            } else {
-                return new StandardListBoxModel()
-                        .includeEmptyValue()
-                        .includeAs(ACL.SYSTEM2,
-                                project, StandardUsernamePasswordCredentials.class,
-                                URIRequirementBuilder.fromUri(url).build());
             }
+            StandardListBoxModel items = new StandardListBoxModel();
+            items.includeEmptyValue();
+            if (httpProxy != null && !httpProxy.isBlank()) {
+                items.includeAs(ACL.SYSTEM2, project, StandardUsernamePasswordCredentials.class,
+                        URIRequirementBuilder.fromUri(httpProxy).build());
+                if (url == null || url.isBlank() || httpProxy.equals(url)) {
+                    return items;
+                }
+            }
+            // Include the destination-domain credentials for compatibility with saved jobs.
+            return items.includeAs(ACL.SYSTEM2, project, StandardUsernamePasswordCredentials.class,
+                    URIRequirementBuilder.fromUri(url).build());
         }
 
         public static ListBoxModel fillAuthenticationItems(Item project, String url) {

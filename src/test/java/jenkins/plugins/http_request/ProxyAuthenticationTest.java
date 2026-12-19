@@ -3,6 +3,12 @@ package jenkins.plugins.http_request;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 
+import com.cloudbees.plugins.credentials.Credentials;
+import com.cloudbees.plugins.credentials.CredentialsScope;
+import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
+import com.cloudbees.plugins.credentials.domains.Domain;
+import com.cloudbees.plugins.credentials.domains.HostnameSpecification;
+import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 import java.io.BufferedReader;
 import java.io.Closeable;
 import java.io.IOException;
@@ -13,6 +19,8 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -24,6 +32,7 @@ import org.junit.jupiter.api.Timeout;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
 import hudson.model.Result;
+import hudson.model.FreeStyleProject;
 
 /**
  * Verifies that requests sent through an authenticating proxy carry the proxy
@@ -88,6 +97,69 @@ class ProxyAuthenticationTest extends HttpRequestTestBase {
             // The proxy must receive the proxy credential, not the target one
             assertThat(proxy.lastProxyAuthorization(), is(proxy.expectedAuthorization()));
         }
+    }
+
+    @Test
+    @Timeout(300)
+    void findsCredentialsScopedToTheProxyHostname() throws Exception {
+        registerScopedProxyCredential("127.0.0.1");
+        try (AuthenticatingProxy proxy = new AuthenticatingProxy()) {
+            String proxyUrl = "http://127.0.0.1:" + proxy.port();
+            WorkflowJob pipeline = j.jenkins.createProject(WorkflowJob.class, "domainProxy");
+            pipeline.setDefinition(new CpsFlowDefinition("""
+                    def response = httpRequest url: '%s/StatusOk',
+                        httpProxy: '%s', proxyAuthentication: 'scoped-proxy'
+                    println('Status: ' + response.status)
+                    """.formatted(baseURL(), proxyUrl), true));
+            j.assertLogContains("Status: 200", j.buildAndAssertSuccess(pipeline));
+            assertThat(proxy.lastProxyAuthorization(), is(proxy.expectedAuthorization()));
+
+            FreeStyleProject freestyle = j.createFreeStyleProject();
+            HttpRequest request = new HttpRequest(baseURL() + "/StatusOk");
+            request.setHttpProxy(proxyUrl);
+            request.setProxyAuthentication("scoped-proxy");
+            freestyle.getBuildersList().add(request);
+            freestyle.getPublishersList().add(new HttpRequestPublisher(request));
+            j.configRoundtrip(freestyle);
+            assertThat(freestyle.getBuildersList().get(HttpRequest.class).getProxyAuthentication(), is("scoped-proxy"));
+            assertThat(freestyle.getPublishersList().get(HttpRequestPublisher.class).getRequest().getProxyAuthentication(),
+                    is("scoped-proxy"));
+            j.buildAndAssertSuccess(freestyle);
+            assertThat(proxy.lastProxyAuthorization(), is(proxy.expectedAuthorization()));
+        }
+    }
+
+    @Test
+    @Timeout(300)
+    void preservesExistingCredentialsScopedToTheTargetHostname() throws Exception {
+        registerScopedProxyCredential("localhost");
+        try (AuthenticatingProxy proxy = new AuthenticatingProxy()) {
+            WorkflowJob pipeline = j.jenkins.createProject(WorkflowJob.class, "legacyDomainProxy");
+            pipeline.setDefinition(new CpsFlowDefinition("""
+                    def response = httpRequest url: '%s/StatusOk',
+                        httpProxy: 'http://127.0.0.1:%d', proxyAuthentication: 'scoped-proxy'
+                    println('Status: ' + response.status)
+                    """.formatted(baseURL(), proxy.port()), true));
+            j.assertLogContains("Status: 200", j.buildAndAssertSuccess(pipeline));
+            assertThat(proxy.lastProxyAuthorization(), is(proxy.expectedAuthorization()));
+
+            FreeStyleProject freestyle = j.createFreeStyleProject();
+            HttpRequest request = new HttpRequest(baseURL() + "/StatusOk");
+            request.setHttpProxy("http://127.0.0.1:" + proxy.port());
+            request.setProxyAuthentication("scoped-proxy");
+            freestyle.getBuildersList().add(request);
+            j.configRoundtrip(freestyle);
+            assertThat(freestyle.getBuildersList().get(HttpRequest.class).getProxyAuthentication(), is("scoped-proxy"));
+            j.buildAndAssertSuccess(freestyle);
+            assertThat(proxy.lastProxyAuthorization(), is(proxy.expectedAuthorization()));
+        }
+    }
+
+    private static void registerScopedProxyCredential(String hostname) throws Exception {
+        Domain domain = new Domain("scoped-proxy-domain", "", List.of(new HostnameSpecification(hostname, null)));
+        Credentials credential = new UsernamePasswordCredentialsImpl(
+                CredentialsScope.GLOBAL, "scoped-proxy", "", PROXY_USER, PROXY_PASSWORD);
+        SystemCredentialsProvider.getInstance().setDomainCredentialsMap(Map.of(domain, List.of(credential)));
     }
 
     /**
