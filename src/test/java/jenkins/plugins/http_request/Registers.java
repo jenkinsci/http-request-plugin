@@ -364,7 +364,7 @@ class Registers {
     /**
      * Accepts form data and decodes each part with the charset of its Content-Type, or else as UTF-8.
      *
-     * @return the received text by part name, filled in when the request arrives
+     * @return the received text by part name, and the content type by part name + " Content-Type", filled in when the request arrives
      */
     static Map<String, String> registerFormDataText(String... names) {
         Map<String, String> received = new ConcurrentHashMap<>();
@@ -376,6 +376,7 @@ class Registers {
                 for (String name : names) {
                     MultiPart.Part part = parts.getFirst(name);
                     ContentType partType = ContentType.parse(part.getHeaders().get(HttpHeader.CONTENT_TYPE));
+                    received.put(name + " Content-Type", partType.toString());
                     received.put(name, part.getContentAsString(partType.getCharset(StandardCharsets.UTF_8)));
                 }
                 return okAllIsWell(response, callback);

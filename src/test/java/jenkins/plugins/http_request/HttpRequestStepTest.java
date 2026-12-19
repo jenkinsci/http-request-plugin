@@ -965,6 +965,34 @@ class HttpRequestStepTest extends HttpRequestTestBase {
     }
 
     @Test
+    void testFormDataDeclaresCharsetOfPlainText() throws Exception {
+        Map<String, String> received = registerFormDataText("plain");
+
+        WorkflowJob proj = j.jenkins.createProject(WorkflowJob.class, "formDataPlainText");
+        proj.setDefinition(new CpsFlowDefinition("httpRequest httpMode: 'POST', url: '" + baseURL() + "/formDataText', "
+                + "formData: [[name: 'plain', contentType: 'text/plain', body: '日本']]", true));
+
+        j.buildAndAssertSuccess(proj);
+
+        assertEquals("text/plain; charset=UTF-8", received.get("plain Content-Type"));
+        assertEquals("日本", received.get("plain"));
+    }
+
+    @Test
+    void testFormDataFailsWhenCharsetCannotRepresentText() throws Exception {
+        Map<String, String> received = registerFormDataText("latin1");
+
+        WorkflowJob proj = j.jenkins.createProject(WorkflowJob.class, "formDataUnmappable");
+        proj.setDefinition(new CpsFlowDefinition("httpRequest httpMode: 'POST', url: '" + baseURL() + "/formDataText', "
+                + "formData: [[name: 'latin1', contentType: 'text/plain; charset=ISO-8859-1', body: '日本']]", true));
+
+        WorkflowRun run = j.buildAndAssertStatus(Result.FAILURE, proj);
+
+        j.assertLogContains("The text of the form data part 'latin1' cannot be encoded as ISO-8859-1", run);
+        assertEquals(Map.of(), received);
+    }
+
+    @Test
     void nonExistentProxyAuthFailsTheBuild() throws Exception {
         // Prepare the server
         registerBasicAuth();
