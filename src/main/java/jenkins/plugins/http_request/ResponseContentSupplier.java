@@ -8,6 +8,8 @@ import java.io.InputStreamReader;
 import java.io.Serial;
 import java.io.Serializable;
 import java.nio.charset.Charset;
+import java.nio.charset.IllegalCharsetNameException;
+import java.nio.charset.UnsupportedCharsetException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -115,8 +117,8 @@ public class ResponseContentSupplier implements Serializable, AutoCloseable {
             return null;
         }
 
-        try (InputStreamReader in = new InputStreamReader(contentStream,
-                charset == null || charset.isEmpty() ? Charset.defaultCharset().name() : charset)) {
+        Charset responseCharset = charset == null || charset.isEmpty() ? Charset.defaultCharset() : Charset.forName(charset);
+        try (InputStreamReader in = new InputStreamReader(contentStream, responseCharset)) {
             content = IOUtils.toString(in);
             return content;
         } catch (IOException e) {
@@ -135,9 +137,25 @@ public class ResponseContentSupplier implements Serializable, AutoCloseable {
         Charset charset = null;
 
         Header contentTypeHeader = response.getFirstHeader(HttpHeaders.CONTENT_TYPE);
-        ContentType contentType = ContentType.parse(response.getEntity() != null ?
-                        response.getEntity().getContentType() :
-                        (contentTypeHeader != null ? contentTypeHeader.getValue() : null));
+        ContentType contentType;
+        try {
+            contentType = ContentType.parse(response.getEntity() != null ?
+                    response.getEntity().getContentType() :
+                    (contentTypeHeader != null ? contentTypeHeader.getValue() : null));
+        } catch (UnsupportedCharsetException e) {
+            if (responseHandle == ResponseHandle.STRING) {
+                throw e;
+            }
+            // Raw downloads and streams do not need a decoder. Keep the declaration for later text reads.
+            this.charset = e.getCharsetName();
+            return;
+        } catch (IllegalCharsetNameException e) {
+            if (responseHandle == ResponseHandle.STRING) {
+                throw e;
+            }
+            this.charset = e.getCharsetName();
+            return;
+        }
         if (contentType != null) {
             charset = contentType.getCharset();
             if (charset == null) {
