@@ -11,6 +11,9 @@ import org.apache.commons.io.IOUtils;
 import org.apache.hc.client5.http.classic.HttpClient;
 import org.apache.hc.client5.http.classic.methods.HttpDelete;
 import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.config.TlsConfig;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
 import org.apache.hc.client5.http.protocol.HttpClientContext;
 import org.apache.hc.client5.http.utils.URIUtils;
 import org.apache.hc.core5.http.HttpEntity;
@@ -25,6 +28,7 @@ import org.apache.hc.client5.http.classic.methods.HttpPatch;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
 import org.apache.hc.client5.http.classic.methods.HttpPut;
 import org.apache.hc.core5.http.io.entity.StringEntity;
+import org.apache.hc.core5.util.Timeout;
 
 import jenkins.plugins.http_request.HttpMode;
 
@@ -32,6 +36,12 @@ import jenkins.plugins.http_request.HttpMode;
  * @author Janario Oliveira
  */
 public class HttpClientUtil {
+
+    public static void configureConnectionTimeout(PoolingHttpClientConnectionManager manager, int timeout) {
+        Timeout duration = timeout > 0 ? Timeout.ofSeconds(timeout) : Timeout.DISABLED;
+        manager.setDefaultConnectionConfig(ConnectionConfig.custom().setConnectTimeout(duration).build());
+        manager.setDefaultTlsConfig(TlsConfig.custom().setHandshakeTimeout(duration).build());
+    }
 
     public HttpUriRequestBase createRequestBase(RequestAction requestAction) throws IOException {
         HttpUriRequestBase httpRequestBase = doCreateRequestBase(requestAction);

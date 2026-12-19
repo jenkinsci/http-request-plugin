@@ -39,7 +39,6 @@ import javax.net.ssl.X509ExtendedTrustManager;
 
 import org.apache.commons.io.IOUtils;
 import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
-import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.impl.ChainElement;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
@@ -339,7 +338,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                         }
                     }
                     if (credential instanceof StandardCertificateCredentials standardCertificateCredentials) {
-                        auth = new CertificateAuthentication(standardCertificateCredentials, this.ignoreSslErrors);
+                        auth = new CertificateAuthentication(standardCertificateCredentials, this.ignoreSslErrors, this.timeout);
                     }
                     if (auth == null) {
                         unsupportedType = credential.getDescriptor().getDisplayName();
@@ -661,11 +660,6 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                     .setResponseTimeout(timeout, TimeUnit.SECONDS)
                     .setConnectionRequestTimeout(timeout, TimeUnit.SECONDS)
                     .build();
-
-            ConnectionConfig connectionConfig = ConnectionConfig.custom()
-                    .setConnectTimeout(timeout, TimeUnit.SECONDS)
-                    .build();
-            connectionManager.setDefaultConnectionConfig(connectionConfig);
         } else {
             // timeout is 0 or not provided, meaning "no timeout" per documentation
             // Explicitly set to DISABLED to prevent httpclient5 from using its 5-minute default
@@ -673,13 +667,9 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                 .setResponseTimeout(org.apache.hc.core5.util.Timeout.DISABLED)
                 .setConnectionRequestTimeout(org.apache.hc.core5.util.Timeout.DISABLED)
                 .build();
-
-            ConnectionConfig connectionConfig = ConnectionConfig.custom()
-                .setConnectTimeout(org.apache.hc.core5.util.Timeout.DISABLED)
-                .build();
-            connectionManager.setDefaultConnectionConfig(connectionConfig);
         }
 
+        HttpClientUtil.configureConnectionTimeout(connectionManager, timeout);
         clientBuilder.setConnectionManager(connectionManager);
         clientBuilder.setDefaultRequestConfig(config);
         return config;
