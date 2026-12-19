@@ -25,6 +25,56 @@ import org.junit.jupiter.api.Test;
 class HttpRequestStreamingResponseTest extends HttpRequestTestBase {
 
     @Test
+    void discardedResponsesReturnMetadataWithoutAClosedStream() throws Exception {
+        registerHandler("/discarded-response", HttpMode.GET, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                response.getHeaders().put("X-Response-Test", "metadata");
+                return okText(response, "known response body", callback);
+            }
+        });
+        j.createOnlineSlave(Label.get("discard-response-agent"));
+        WorkflowJob job = j.createProject(WorkflowJob.class);
+        job.setDefinition(new CpsFlowDefinition("""
+                def controllerResponse = httpRequest url: '%s/discarded-response', responseHandle: 'NONE'
+                assert controllerResponse.status == 200
+                assert controllerResponse.headers['X-Response-Test'] == ['metadata']
+                assert controllerResponse.content == null
+                assert controllerResponse.contentStream == null
+                controllerResponse.close()
+                node('discard-response-agent') {
+                    def agentResponse = httpRequest url: '%s/discarded-response', responseHandle: 'NONE', outputFile: 'response.txt'
+                    assert agentResponse.status == 200
+                    assert agentResponse.headers['X-Response-Test'] == ['metadata']
+                    assert agentResponse.content == null
+                    assert agentResponse.contentStream == null
+                    assert readFile('response.txt') == 'known response body'
+                    agentResponse.close()
+                }
+                """.formatted(baseURL(), baseURL()), true));
+        j.buildAndAssertSuccess(job);
+    }
+
+    @Test
+    void noneStillBuffersTextForValidationAndLogging() throws Exception {
+        registerHandler("/buffered-response", HttpMode.GET, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                return okText(response, "known response body", callback);
+            }
+        });
+        WorkflowJob job = j.createProject(WorkflowJob.class);
+        job.setDefinition(new CpsFlowDefinition("""
+                def validatedResponse = httpRequest url: '%s/buffered-response', responseHandle: 'NONE', validResponseContent: 'known response body'
+                assert validatedResponse.content == 'known response body'
+                def loggedResponse = httpRequest url: '%s/buffered-response', responseHandle: 'NONE', consoleLogResponseBody: true
+                assert loggedResponse.content == 'known response body'
+                """.formatted(baseURL(), baseURL()), true));
+        var run = j.buildAndAssertSuccess(job);
+        j.assertLogContains("Response: \nknown response body", run);
+    }
+
+    @Test
     void returnsTheBodyWhenStreamingOnAnAgent() throws Exception {
         registerHandler("/stream-response", HttpMode.GET, new SimpleHandler() {
             @Override

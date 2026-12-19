@@ -500,6 +500,8 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                     && response.getContentStream() != null) {
                 response.setHttpClient(httpclient);
                 responseHandle = ResponseHandle.LEAVE_OPEN;
+            } else if (this.responseHandle == ResponseHandle.NONE) {
+                response.discardContentStream();
             }
             return response;
         } finally {
