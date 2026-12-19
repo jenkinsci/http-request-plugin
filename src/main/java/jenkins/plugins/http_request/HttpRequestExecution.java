@@ -26,6 +26,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -58,6 +59,7 @@ import org.apache.hc.core5.http.config.RegistryBuilder;
 import org.apache.hc.core5.http.io.entity.FileEntity;
 import org.apache.hc.core5.http.message.BasicHeader;
 import org.apache.hc.core5.http.message.BasicNameValuePair;
+import org.apache.hc.core5.io.CloseMode;
 import org.jenkinsci.plugins.plaincredentials.StringCredentials;
 import org.apache.hc.client5.http.entity.mime.HttpMultipartMode;
 import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
@@ -389,10 +391,86 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             logger().println(header.getMaskValue() ? "*****" : header.getValue());
         }
 
-        try {
-            return authAndRequest();
+        try (RequestCancellation cancellation = new RequestCancellation()) {
+            return authAndRequest(cancellation);
         } catch (InterruptedException | NoSuchAlgorithmException | KeyManagementException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Pipeline cancellation interrupts the callable on either the controller or an agent.
+     * Blocking classic HTTP I/O also needs its active request to be cancelled.
+     */
+    private static final class RequestCancellation implements AutoCloseable {
+        private Thread execution = Thread.currentThread();
+        private final CountDownLatch completed = new CountDownLatch(1);
+        private HttpUriRequestBase activeRequest;
+        private boolean cancelled;
+
+        RequestCancellation() {
+            Thread monitor = new Thread(this::watch, "HTTP Request cancellation monitor");
+            monitor.setDaemon(true);
+            monitor.start();
+        }
+
+        private void watch() {
+            try {
+                while (!completed.await(50, TimeUnit.MILLISECONDS)) {
+                    HttpUriRequestBase request;
+                    synchronized (this) {
+                        if (completed.getCount() == 0) {
+                            return;
+                        }
+                        if (!execution.isInterrupted()) {
+                            continue;
+                        }
+                        cancelled = true;
+                        request = activeRequest;
+                    }
+                    if (request != null) {
+                        request.cancel();
+                    }
+                    return;
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        void register(HttpUriRequestBase request) {
+            boolean cancel;
+            synchronized (this) {
+                activeRequest = request;
+                cancel = isCancelled();
+                cancelled = cancel;
+            }
+            if (cancel) {
+                request.cancel();
+            }
+        }
+
+        synchronized boolean isCancelled() {
+            return cancelled || execution != null && execution.isInterrupted();
+        }
+
+        synchronized void check() throws InterruptedException {
+            if (isCancelled()) {
+                cancelled = true;
+                throw new InterruptedException("HTTP Request was cancelled");
+            }
+        }
+
+        synchronized void finish() throws InterruptedException {
+            check();
+            close();
+        }
+
+        @Override
+        public synchronized void close() {
+            completed.countDown();
+            activeRequest = null;
+            execution = null;
         }
     }
 
@@ -403,15 +481,22 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         return localLogger;
     }
 
-    private ResponseContentSupplier authAndRequest()
+    private ResponseContentSupplier authAndRequest(RequestCancellation cancellation)
             throws IOException, InterruptedException, NoSuchAlgorithmException, KeyManagementException {
         //only leave open if no error happen
         ResponseHandle responseHandle = ResponseHandle.NONE;
         CloseableHttpClient httpclient = null;
         try {
+            cancellation.check();
             HttpClientBuilder clientBuilder = HttpClientBuilder.create();
 			clientBuilder.disableAutomaticRetries();
 			clientBuilder.setRedirectStrategy(new BackWardCompatibleRedirectStrategy());
+			clientBuilder.addExecInterceptorFirst("cancel-interrupted-request", (request, scope, chain) -> {
+			    if (scope.originalRequest instanceof HttpUriRequestBase original) {
+			        cancellation.register(original);
+			    }
+			    return chain.proceed(request, scope);
+			});
 			clientBuilder.addExecInterceptorAfter(ChainElement.COMPRESS.name(), "ignore-content-encoding-none",
 					new IgnoreContentEncodingNoneExec());
 
@@ -497,6 +582,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 
             ResponseContentSupplier response = executeRequest(httpclient, clientUtil, httpRequestBase, context);
             processResponse(response);
+            cancellation.finish();
 
             if (this.responseHandle == ResponseHandle.LEAVE_OPEN && outputFile == null
                     && response.getContentStream() != null) {
@@ -509,7 +595,11 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         } finally {
             if (responseHandle != ResponseHandle.LEAVE_OPEN) {
                 if (httpclient != null) {
-                    httpclient.close();
+                    if (cancellation.isCancelled()) {
+                        httpclient.close(CloseMode.IMMEDIATE);
+                    } else {
+                        httpclient.close();
+                    }
                 }
             }
         }
