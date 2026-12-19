@@ -28,6 +28,7 @@ import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.handler.ContextHandler;
 import org.eclipse.jetty.server.handler.DefaultHandler;
 import org.eclipse.jetty.util.Callback;
+import org.eclipse.jetty.util.thread.Invocable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -145,6 +146,12 @@ class HttpRequestTestBase {
             ContextHandler context = new ContextHandler();
             context.setContextPath("/");
             context.setHandler(new DefaultHandler() {
+                @Override
+                public Invocable.InvocationType getInvocationType() {
+                    // The delegated handlers can block while consuming the request body.
+                    return Invocable.InvocationType.BLOCKING;
+                }
+
                 @Override
                 public boolean handle(Request request, Response response, Callback callback) throws Exception {
                     String target = request.getHttpURI().getPath();

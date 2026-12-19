@@ -94,11 +94,13 @@ class HttpRequestStreamingResponseTest extends HttpRequestTestBase {
                 node('stream-response-agent') {
                     def bufferedResponse = httpRequest url: '%s/stream-response', responseHandle: 'STRING'
                     echo('Buffered agent body: ' + bufferedResponse.content)
-                    def agentResponse = httpRequest url: '%s/stream-response', responseHandle: 'LEAVE_OPEN'
-                    try {
-                        echo('Agent body: ' + agentResponse.content)
-                    } finally {
-                        agentResponse.close()
+                    for (int attempt = 1; attempt <= 2; attempt++) {
+                        def agentResponse = httpRequest url: '%s/stream-response', responseHandle: 'LEAVE_OPEN'
+                        try {
+                            echo('Agent body ' + attempt + ': ' + agentResponse.content)
+                        } finally {
+                            agentResponse.close()
+                        }
                     }
                 }
                 """.formatted(baseURL(), baseURL(), baseURL()), true));
@@ -106,7 +108,8 @@ class HttpRequestStreamingResponseTest extends HttpRequestTestBase {
         var run = j.buildAndAssertSuccess(job);
         j.assertLogContains("Controller body: known response body", run);
         j.assertLogContains("Buffered agent body: known response body", run);
-        j.assertLogContains("Agent body: known response body", run);
+        j.assertLogContains("Agent body 1: known response body", run);
+        j.assertLogContains("Agent body 2: known response body", run);
     }
 
     @Test

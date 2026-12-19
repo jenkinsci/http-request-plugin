@@ -15,7 +15,9 @@ import java.util.TreeSet;
 
 import edu.umd.cs.findbugs.annotations.NonNull;
 
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.core5.http.HttpHeaders;
+import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.net.URIBuilder;
 import org.jenkinsci.plugins.workflow.actions.LabelAction;
 import org.jenkinsci.plugins.workflow.graph.FlowNode;
@@ -38,6 +40,8 @@ import hudson.Util;
 import hudson.model.Item;
 import hudson.model.Run;
 import hudson.model.TaskListener;
+import hudson.remoting.Channel;
+import hudson.remoting.ChannelProperty;
 import hudson.remoting.VirtualChannel;
 import hudson.util.FormValidation;
 import hudson.util.ListBoxModel;
@@ -512,6 +516,8 @@ public final class HttpRequestStep extends Step {
 
     public static final class Execution extends SynchronousNonBlockingStepExecution<ResponseContentSupplier> {
 
+        private static final ChannelProperty<Boolean> STREAMING_LIBRARIES_PRELOADED =
+                new ChannelProperty<>(Boolean.class, "HTTP Request streaming libraries preloaded");
         private final transient HttpRequestStep step;
 
         Execution(@NonNull StepContext context, HttpRequestStep step) {
@@ -530,6 +536,13 @@ public final class HttpRequestStep extends Step {
                 VirtualChannel channel = launcher.getChannel();
                 if (channel == null) {
                     throw new IllegalStateException("Launcher doesn't support remoting but it is required");
+                }
+                if (step.getResponseHandle() == ResponseHandle.LEAVE_OPEN && channel instanceof Channel remoteChannel
+                        && remoteChannel.getProperty(STREAMING_LIBRARIES_PRELOADED) == null) {
+                    // Closing an abandoned response can require classes after the channel has disconnected.
+                    remoteChannel.preloadJar(CloseableHttpClient.class.getClassLoader(),
+                            CloseableHttpClient.class, CloseMode.class);
+                    remoteChannel.setProperty(STREAMING_LIBRARIES_PRELOADED, true);
                 }
                 return channel.call(exec);
             }
