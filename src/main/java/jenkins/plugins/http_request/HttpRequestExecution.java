@@ -581,7 +581,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             addCredentialHeaders(httpRequestBase);
 
             ResponseContentSupplier response = executeRequest(httpclient, clientUtil, httpRequestBase, context);
-            processResponse(response);
+            processResponse(response, httpRequestBase);
             cancellation.finish();
 
             if (this.responseHandle == ResponseHandle.LEAVE_OPEN && outputFile == null
@@ -721,7 +721,8 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         }
     }
 
-    private void responseCodeIsValid(ResponseContentSupplier response) throws AbortException, InterruptedException {
+    private void responseCodeIsValid(ResponseContentSupplier response, HttpUriRequestBase request)
+            throws AbortException, InterruptedException {
         List<IntStream> ranges = DescriptorImpl.parseToRange(validResponseCodes);
         for (IntStream range : ranges) {
             if (range.anyMatch(status -> status == response.getStatus())) {
@@ -734,7 +735,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         if (writeOutputFileOnInvalidStatus && outputFile != null) {
             // Save the stream before fallback logging can consume it.
             try {
-                saveResponseBody(response);
+                saveResponseBody(response, request);
             } catch (IOException e) {
                 logger().println("Unable to save response body to " + outputFile + ": " + e.getMessage());
                 statusFailure.addSuppressed(e);
@@ -754,14 +755,15 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         throw statusFailure;
     }
 
-    private void processResponse(ResponseContentSupplier response) throws IOException, InterruptedException {
+    private void processResponse(ResponseContentSupplier response, HttpUriRequestBase request)
+            throws IOException, InterruptedException {
         //logs
         if (consoleLogResponseBody) {
             logger().println("Response: \n" + maskCredentialHeaderValues(response.getContent()));
         }
 
         //validate status code
-        responseCodeIsValid(response);
+        responseCodeIsValid(response, request);
 
         //validate content
         if (!validResponseContent.isEmpty()) {
@@ -772,11 +774,12 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         }
 
         if (outputFile != null) {
-            saveResponseBody(response);
+            saveResponseBody(response, request);
         }
     }
 
-    private void saveResponseBody(ResponseContentSupplier response) throws IOException, InterruptedException {
+    private void saveResponseBody(ResponseContentSupplier response, HttpUriRequestBase request)
+            throws IOException, InterruptedException {
         logger().println("Saving response body to " + outputFile);
         try (InputStream in = response.getContentStream()) {
             if (in == null) {
@@ -784,6 +787,14 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             }
             try (OutputStream out = outputFile.write()) {
                 IOUtils.copy(in, out);
+            } catch (IOException | InterruptedException | RuntimeException | Error failure) {
+                // Abandon the exchange before closing a stream that may still have an unfinished body.
+                try {
+                    request.cancel();
+                } catch (RuntimeException | Error cancellationFailure) {
+                    failure.addSuppressed(cancellationFailure);
+                }
+                throw failure;
             }
         }
     }
