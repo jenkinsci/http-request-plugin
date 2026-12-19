@@ -106,10 +106,25 @@ public class HttpClientUtil {
     }
 
     public static String appendParamsToUrl(String url, List<HttpRequestNameValuePair> params) throws IOException {
-        url += url.contains("?") ? "&" : "?";
-        url += paramsToString(params);
+        return appendEncodedQuery(url, paramsToString(params));
+    }
 
-        return url;
+    /** Append already encoded query parameters without changing the existing query or fragment. */
+    public static String appendEncodedQuery(String url, String encodedQuery) {
+        int fragmentStart = url.indexOf('#');
+        if (fragmentStart < 0) {
+            fragmentStart = url.length();
+        }
+        int queryStart = url.indexOf('?');
+        String separator;
+        if (queryStart < 0 || queryStart > fragmentStart) {
+            separator = "?";
+        } else if (queryStart == fragmentStart - 1 || url.charAt(fragmentStart - 1) == '&') {
+            separator = "";
+        } else {
+            separator = "&";
+        }
+        return url.substring(0, fragmentStart) + separator + encodedQuery + url.substring(fragmentStart);
     }
 
     public static String paramsToString(List<HttpRequestNameValuePair> params) throws IOException {
