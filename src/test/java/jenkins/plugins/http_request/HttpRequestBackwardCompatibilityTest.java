@@ -73,6 +73,7 @@ class HttpRequestBackwardCompatibilityTest {
         HttpRequest httpRequest = (HttpRequest) builders.get(0);
         assertEquals("url", httpRequest.getUrl());
         assertNotNull(httpRequest.getCustomHeaders());
+        assertEquals(Collections.emptyList(), httpRequest.getCredentialHeaders());
         assertNotNull(httpRequest.getValidResponseCodes());
         assertEquals("100:399", httpRequest.getValidResponseCodes());
     }

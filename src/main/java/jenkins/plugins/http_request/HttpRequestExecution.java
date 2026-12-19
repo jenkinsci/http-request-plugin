@@ -139,7 +139,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
     private transient PrintStream localLogger;
 
     static HttpRequestExecution from(HttpRequest http,
-                                     EnvVars envVars, AbstractBuild<?, ?> build, TaskListener taskListener) {
+                                     EnvVars envVars, AbstractBuild<?, ?> build, TaskListener taskListener) throws AbortException {
         try {
             String url = http.resolveUrl(envVars, build, taskListener);
             String body = http.resolveBody(envVars, build, taskListener);
@@ -149,13 +149,15 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             FilePath uploadFile = http.resolveUploadFile(envVars, build);
             Item project = build.getProject();
             Run<?, ?> run = build;
+            List<ResolvedCredentialHeader> credentialHeaders =
+                    resolveCredentialHeaders(http.getCredentialHeaders(), http.getAuthentication(), url, headers, run);
 
             List<HttpRequestFormDataPart> formData = http.resolveFormDataParts(envVars, build);
 
             return new HttpRequestExecution(
                     url, http.getHttpMode(), http.getIgnoreSslErrors(),
                     http.getHttpProxy(), http.getProxyAuthentication(),
-                    body, headers, List.of(), http.getTimeout(),
+                    body, headers, credentialHeaders, http.getTimeout(),
                     uploadFile, http.getMultipartName(), http.getWrapAsMultipart(),
                     http.getAuthentication(), http.isUseNtlm(), http.getUseSystemProperties(), http.isUseEnvironmentProxy(),
                     http.isFollowRedirects(), formData,
@@ -167,6 +169,8 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                     project,
                     run,
                     taskListener.getLogger());
+        } catch (AbortException e) {
+            throw e;
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
@@ -182,7 +186,8 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         // TODO: resolveFormDataParts missing
         Item project = execution.getProject();
         Run<?, ?> run = execution.getContext().get(Run.class);
-        List<ResolvedCredentialHeader> credentialHeaders = resolveCredentialHeaders(step, headers, run);
+        List<ResolvedCredentialHeader> credentialHeaders = resolveCredentialHeaders(
+                step.getCredentialHeaders(), step.getAuthentication(), step.getUrl(), headers, run);
 
         return new HttpRequestExecution(
                 step.resolveUrl(), step.getHttpMode(), step.isIgnoreSslErrors(),
@@ -199,8 +204,8 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
     }
 
     private static List<ResolvedCredentialHeader> resolveCredentialHeaders(
-            HttpRequestStep step, List<HttpRequestNameValuePair> headers, Run<?, ?> run) throws AbortException {
-        List<HttpRequestCredentialHeader> configured = step.getCredentialHeaders();
+            List<HttpRequestCredentialHeader> configured, String authentication, String url,
+            List<HttpRequestNameValuePair> headers, Run<?, ?> run) throws AbortException {
         if (configured == null || configured.isEmpty()) {
             return List.of();
         }
@@ -209,11 +214,11 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         for (HttpRequestNameValuePair header : headers) {
             headerNames.add(header.getName());
         }
-        if (step.getAuthentication() != null && !step.getAuthentication().isEmpty()) {
+        if (authentication != null && !authentication.isEmpty()) {
             headerNames.add(HttpHeaders.AUTHORIZATION);
         }
 
-        var requirements = URIRequirementBuilder.fromUri(step.getUrl()).build();
+        var requirements = URIRequirementBuilder.fromUri(url).build();
         List<ResolvedCredentialHeader> resolved = new ArrayList<>(configured.size());
         for (HttpRequestCredentialHeader header : configured) {
             String name = header.getName();

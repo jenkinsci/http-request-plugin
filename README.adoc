@@ -384,6 +384,12 @@ image::docs/images/configure-http-request-global.png[]
 
 image::docs/images/configure-http-request-build-step.png[]
 
+Under *Headers*, add a *Credential-backed header* to use a Jenkins Secret text credential.
+For a bearer token, enter `Authorization` as the header name, the Secret text credential ID, and the literal prefix `Bearer ` including its trailing space.
+Leave the prefix empty if the credential already contains the complete header value.
+The build log masks the credential value, and the request stops before following a redirect to a different origin.
+These options are also available in the HTTP Request post-build action.
+
 == Configure a Freestyle post-build action
 
 Add *HTTP Request* under *Post-build Actions* in a Freestyle job to send a request after the build steps have run.

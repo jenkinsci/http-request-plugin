@@ -29,7 +29,7 @@ public final class HttpRequestCredentialHeader extends AbstractDescribableImpl<H
     }
 
     public String getPrefix() {
-        return prefix;
+        return prefix == null ? "" : prefix;
     }
 
     @DataBoundSetter

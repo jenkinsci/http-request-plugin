@@ -1,16 +1,22 @@
 package jenkins.plugins.http_request;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
+import hudson.model.FreeStyleProject;
+import hudson.model.Items;
 import hudson.model.Label;
 import hudson.model.Result;
 import hudson.util.Secret;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import jenkins.plugins.http_request.util.HttpRequestCredentialHeader;
+import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.server.Request;
@@ -122,6 +128,146 @@ class HttpRequestCredentialHeaderTest extends HttpRequestTestBase {
         assertEquals("Authorization", restoredHeader.getName());
         assertEquals("api-token", restoredHeader.getCredentialsId());
         assertEquals("token ", restoredHeader.getPrefix());
+    }
+
+    @Test
+    void sendsAndMasksCredentialHeadersInFreestyleBuildAndPostBuildActions() throws Exception {
+        registerSecret();
+        List<String> authorization = Collections.synchronizedList(new ArrayList<>());
+        List<String> apiKeys = Collections.synchronizedList(new ArrayList<>());
+        List<String> entryPoints = Collections.synchronizedList(new ArrayList<>());
+        registerHandler("/freestyle-headers/1", HttpMode.GET, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                authorization.add(request.getHeaders().get(HttpHeader.AUTHORIZATION));
+                String apiKey = request.getHeaders().get("X-Api-Key");
+                apiKeys.add(apiKey);
+                entryPoints.add(request.getHeaders().get("X-Entry-Point"));
+                return okText(response, "Received " + apiKey, callback);
+            }
+        });
+        Label label = Label.get("freestyle-credential-header-agent");
+        j.createOnlineSlave(label);
+        FreeStyleProject project = j.createFreeStyleProject();
+        project.setAssignedLabel(label);
+        HttpRequest builder = freestyleRequest("builder");
+        HttpRequest publisher = freestyleRequest("publisher");
+        project.getBuildersList().add(builder);
+        project.getPublishersList().add(new HttpRequestPublisher(publisher));
+
+        var build = j.buildAndAssertSuccess(project);
+
+        assertEquals(List.of("Bearer " + TOKEN, "Bearer " + TOKEN), authorization);
+        assertEquals(List.of(TOKEN, TOKEN), apiKeys);
+        assertEquals(List.of("builder", "publisher"), entryPoints);
+        j.assertLogContains("Authorization: *****", build);
+        j.assertLogContains("X-Api-Key: *****", build);
+        j.assertLogContains("Received *****", build);
+        j.assertLogNotContains(TOKEN, build);
+    }
+
+    @Test
+    void rejectsMissingWrongTypeAndConflictingFreestyleHeaders() throws Exception {
+        registerBasicCredential("user-and-password", "username", "password");
+        registerSecret();
+        AtomicInteger calls = new AtomicInteger();
+        registerHandler("/freestyle-rejected", HttpMode.GET, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                calls.incrementAndGet();
+                return okAllIsWell(response, callback);
+            }
+        });
+        FreeStyleProject project = j.createFreeStyleProject();
+
+        for (String credentialsId : List.of("absent", "user-and-password")) {
+            HttpRequest request = new HttpRequest(baseURL() + "/freestyle-rejected");
+            request.setCredentialHeaders(List.of(new HttpRequestCredentialHeader("X-Api-Key", credentialsId)));
+            project.getBuildersList().clear();
+            project.getBuildersList().add(request);
+            var build = j.assertBuildStatus(Result.FAILURE, project.scheduleBuild2(0).get());
+            j.assertLogContains("Secret text credential '" + credentialsId + "' is unavailable for header 'X-Api-Key'", build);
+        }
+
+        HttpRequest request = new HttpRequest(baseURL() + "/freestyle-rejected");
+        request.setCredentialHeaders(List.of(new HttpRequestCredentialHeader("X-Api-Key", "api-token")));
+        request.setCustomHeaders(List.of(new HttpRequestNameValuePair("x-api-key", "literal")));
+        project.getBuildersList().clear();
+        project.getPublishersList().add(new HttpRequestPublisher(request));
+        var build = j.assertBuildStatus(Result.FAILURE, project.scheduleBuild2(0).get());
+        j.assertLogContains("Conflicting header 'X-Api-Key'", build);
+        j.assertLogNotContains(TOKEN, build);
+        assertEquals(0, calls.get());
+    }
+
+    @Test
+    void freestyleCredentialHeaderPreventsCrossOriginRedirect() throws Exception {
+        registerSecret();
+        AtomicInteger redirectedRequests = new AtomicInteger();
+        registerHandler("/freestyle-other-origin", HttpMode.GET, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                redirectedRequests.incrementAndGet();
+                return okAllIsWell(response, callback);
+            }
+        });
+        registerRedirect("/freestyle-redirect", baseURL().replace("localhost", "127.0.0.1") + "/freestyle-other-origin");
+
+        FreeStyleProject project = j.createFreeStyleProject();
+        HttpRequest request = new HttpRequest(baseURL() + "/freestyle-redirect");
+        request.setValidResponseCodes("200");
+        request.setCredentialHeaders(List.of(new HttpRequestCredentialHeader("X-Api-Key", "api-token")));
+        project.getPublishersList().add(new HttpRequestPublisher(request));
+
+        var build = j.assertBuildStatus(Result.FAILURE, project.scheduleBuild2(0).get());
+        j.assertLogContains("Status code 302 is not in the accepted range", build);
+        j.assertLogNotContains(TOKEN, build);
+        assertEquals(0, redirectedRequests.get());
+    }
+
+    @Test
+    void credentialHeadersRoundTripInFreestyleConfiguration() throws Exception {
+        registerSecret();
+        FreeStyleProject project = j.createFreeStyleProject();
+        project.getBuildersList().add(freestyleRequest("builder"));
+        project.getPublishersList().add(new HttpRequestPublisher(freestyleRequest("publisher")));
+
+        j.configRoundtrip(project);
+
+        HttpRequest builder = project.getBuildersList().get(HttpRequest.class);
+        HttpRequest publisher = project.getPublishersList().get(HttpRequestPublisher.class).getRequest();
+        for (HttpRequest request : List.of(builder, publisher)) {
+            List<HttpRequestCredentialHeader> headers = request.getCredentialHeaders();
+            assertEquals(2, headers.size());
+            assertEquals("Authorization", headers.get(0).getName());
+            assertEquals("api-token", headers.get(0).getCredentialsId());
+            assertEquals("Bearer ", headers.get(0).getPrefix());
+            assertEquals("X-Api-Key", headers.get(1).getName());
+            assertEquals("api-token", headers.get(1).getCredentialsId());
+            assertEquals("", headers.get(1).getPrefix());
+        }
+        assertFalse(project.getConfigFile().asString().contains(TOKEN));
+    }
+
+    @Test
+    void omittedPrefixInSavedConfigurationIsEmpty() {
+        HttpRequestCredentialHeader header = (HttpRequestCredentialHeader) Items.XSTREAM2.fromXML("""
+                <jenkins.plugins.http_request.util.HttpRequestCredentialHeader>
+                  <name>X-Api-Key</name>
+                  <credentialsId>api-token</credentialsId>
+                </jenkins.plugins.http_request.util.HttpRequestCredentialHeader>
+                """);
+        assertEquals("", header.getPrefix());
+    }
+
+    private HttpRequest freestyleRequest(String entryPoint) {
+        HttpRequest request = new HttpRequest(baseURL() + "/freestyle-headers/$BUILD_NUMBER");
+        HttpRequestCredentialHeader authorization = new HttpRequestCredentialHeader("Authorization", "api-token");
+        authorization.setPrefix("Bearer ");
+        request.setCredentialHeaders(List.of(authorization, new HttpRequestCredentialHeader("X-Api-Key", "api-token")));
+        request.setCustomHeaders(List.of(new HttpRequestNameValuePair("X-Entry-Point", entryPoint)));
+        request.setConsoleLogResponseBody(true);
+        return request;
     }
 
     private static void registerSecret() {
