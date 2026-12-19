@@ -18,9 +18,11 @@ import org.kohsuke.stapler.QueryParameter;
 import org.kohsuke.stapler.verb.POST;
 
 import com.cloudbees.plugins.credentials.common.AbstractIdCredentialsListBoxModel;
+import com.cloudbees.plugins.credentials.common.StandardCertificateCredentials;
 import com.cloudbees.plugins.credentials.common.StandardCredentials;
 import com.cloudbees.plugins.credentials.common.StandardListBoxModel;
 import com.cloudbees.plugins.credentials.common.StandardUsernamePasswordCredentials;
+import com.cloudbees.plugins.credentials.domains.DomainRequirement;
 import com.cloudbees.plugins.credentials.domains.URIRequirementBuilder;
 
 import hudson.EnvVars;
@@ -606,11 +608,11 @@ public class HttpRequest extends Builder {
                 options.add(new Option(formAuthentication.getKeyName()));
             }
 
+            List<DomainRequirement> requirements = URIRequirementBuilder.fromUri(url).build();
             AbstractIdCredentialsListBoxModel<StandardListBoxModel, StandardCredentials> items = new StandardListBoxModel()
                     .includeEmptyValue()
-                    .includeAs(ACL.SYSTEM2,
-                            project, StandardUsernamePasswordCredentials.class,
-                            URIRequirementBuilder.fromUri(url).build());
+                    .includeAs(ACL.SYSTEM2, project, StandardUsernamePasswordCredentials.class, requirements)
+                    .includeAs(ACL.SYSTEM2, project, StandardCertificateCredentials.class, requirements);
             items.addMissing(options);
             return items;
         }
