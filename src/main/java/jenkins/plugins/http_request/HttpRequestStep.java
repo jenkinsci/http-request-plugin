@@ -513,8 +513,9 @@ public final class HttpRequestStep extends Step {
 
         @POST
         public ListBoxModel doFillProxyAuthenticationItems(@AncestorInPath Item project,
+                                                           @QueryParameter String httpProxy,
                                                            @QueryParameter String url) {
-            return HttpRequest.DescriptorImpl.fillProxyAuthenticationItems(project, url);
+            return HttpRequest.DescriptorImpl.fillProxyAuthenticationItems(project, httpProxy, url);
         }
 
         public FormValidation doCheckValidResponseCodes(@QueryParameter String value) {

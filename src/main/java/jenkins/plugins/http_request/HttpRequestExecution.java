@@ -251,6 +251,14 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         private static final long serialVersionUID = 1L;
     }
 
+    private static <C extends StandardCredentials> C findCredential(
+            Class<C> type, Item project, String address, String credentialsId) {
+        return CredentialsMatchers.firstOrNull(
+                CredentialsProvider.lookupCredentialsInItem(
+                        type, project, ACL.SYSTEM2, URIRequirementBuilder.fromUri(address).build()),
+                CredentialsMatchers.withId(credentialsId));
+    }
+
     private HttpRequestExecution(
             String url, HttpMode httpMode, boolean ignoreSslErrors,
             String httpProxy, String proxyAuthentication, String body,
@@ -273,18 +281,19 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 			this.httpProxy = HttpHost.create(URI.create(httpProxy));
 			if (proxyAuthentication != null && !proxyAuthentication.isBlank()) {
 
-                StandardCredentials credential = CredentialsMatchers.firstOrNull(
-                        CredentialsProvider.lookupCredentialsInItem(
-                                StandardCredentials.class,
-                                project, ACL.SYSTEM2,
-                                URIRequirementBuilder.fromUri(url).build()),
-                        CredentialsMatchers.withId(proxyAuthentication));
+                StandardUsernamePasswordCredentials credential = findCredential(
+                        StandardUsernamePasswordCredentials.class, project, httpProxy, proxyAuthentication);
+                if (credential == null) {
+                    // Keep existing jobs that selected the proxy credential from the destination domain working.
+                    credential = findCredential(
+                            StandardUsernamePasswordCredentials.class, project, url, proxyAuthentication);
+                }
 
                 CredentialsProvider.trackAll(run, credential);
 
-                if (credential instanceof StandardUsernamePasswordCredentials standardUsernamePasswordCredentials) {
+                if (credential != null) {
                     // create snapshot of credentials because it needs to be serialized to the agent
-                    this.proxyCredentials = CredentialsProvider.snapshot(standardUsernamePasswordCredentials);
+                    this.proxyCredentials = CredentialsProvider.snapshot(credential);
                 } else {
                     this.proxyCredentials = null;
                     throw new IllegalStateException("Proxy authentication '" + proxyAuthentication + "' doesn't exist anymore or is not a username/password credential type");
@@ -308,12 +317,8 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             String unsupportedType = null;
 
             if (auth == null) {
-                StandardCredentials credential = CredentialsMatchers.firstOrNull(
-                        CredentialsProvider.lookupCredentialsInItem(
-                                StandardCredentials.class,
-                                project, ACL.SYSTEM2,
-                                URIRequirementBuilder.fromUri(url).build()),
-                        CredentialsMatchers.withId(authentication));
+                StandardCredentials credential = findCredential(
+                        StandardCredentials.class, project, url, authentication);
 
                 CredentialsProvider.trackAll(run, credential);
 

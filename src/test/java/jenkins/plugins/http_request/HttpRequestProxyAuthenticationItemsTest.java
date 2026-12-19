@@ -53,7 +53,7 @@ class HttpRequestProxyAuthenticationItemsTest {
     @Test
     void buildStepProxyAuthenticationListsOnlyUsernamePasswordCredentials() {
         HttpRequest.DescriptorImpl descriptor = j.jenkins.getDescriptorByType(HttpRequest.DescriptorImpl.class);
-        List<String> values = values(descriptor.doFillProxyAuthenticationItems(project, URL));
+        List<String> values = values(descriptor.doFillProxyAuthenticationItems(project, URL, URL));
         assertThat(values, hasItem(CREDENTIALS_ID));
         assertThat(values, not(hasItem(FORM_KEY_NAME)));
     }
@@ -61,7 +61,7 @@ class HttpRequestProxyAuthenticationItemsTest {
     @Test
     void pipelineStepProxyAuthenticationListsOnlyUsernamePasswordCredentials() {
         HttpRequestStep.DescriptorImpl descriptor = j.jenkins.getDescriptorByType(HttpRequestStep.DescriptorImpl.class);
-        List<String> values = values(descriptor.doFillProxyAuthenticationItems(project, URL));
+        List<String> values = values(descriptor.doFillProxyAuthenticationItems(project, URL, URL));
         assertThat(values, hasItem(CREDENTIALS_ID));
         assertThat(values, not(hasItem(FORM_KEY_NAME)));
     }

@@ -4,6 +4,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 
 import java.net.URL;
 import java.util.HashMap;
@@ -14,6 +15,7 @@ import com.cloudbees.plugins.credentials.Credentials;
 import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
 import com.cloudbees.plugins.credentials.domains.Domain;
+import com.cloudbees.plugins.credentials.domains.HostnameSpecification;
 import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 
 import hudson.model.Describable;
@@ -62,6 +64,43 @@ class HttpRequestCredentialsDropdownTest {
         WorkflowJob project = j.createProject(WorkflowJob.class, "proj");
         assertServedToPostOnly(project, HttpRequestStep.class, "fillAuthenticationItems");
         assertServedToPostOnly(project, HttpRequestStep.class, "fillProxyAuthenticationItems");
+    }
+
+    @Test
+    void proxyDropdownIncludesProxyAndLegacyTargetCredentials() throws Exception {
+        Map<Domain, List<Credentials>> credentials = new HashMap<>();
+        credentials.put(Domain.global(), List.of(credential(CREDENTIALS_ID)));
+        credentials.put(domain("proxy.test"), List.of(credential("proxy-domain-id")));
+        credentials.put(domain("destination.test"), List.of(credential("legacy-target-id")));
+        credentials.put(domain("unrelated.test"), List.of(credential("unrelated-domain-id")));
+        SystemCredentialsProvider.getInstance().setDomainCredentialsMap(credentials);
+
+        FreeStyleProject freestyle = j.createFreeStyleProject();
+        WorkflowJob pipeline = j.createProject(WorkflowJob.class, "proxy-dropdown");
+        assertProxyDomains(freestyle, HttpRequest.class);
+        assertProxyDomains(pipeline, HttpRequestStep.class);
+    }
+
+    private void assertProxyDomains(Job<?, ?> project, Class<? extends Describable<?>> type) throws Exception {
+        Descriptor<?> descriptor = j.jenkins.getDescriptorOrDie(type);
+        URL url = new URL(j.getURL(), project.getUrl() + descriptor.getDescriptorUrl()
+                + "/fillProxyAuthenticationItems?httpProxy=http://proxy.test:8080&url=http://destination.test/");
+        JenkinsRule.WebClient wc = j.createWebClient();
+        WebResponse response = wc.loadWebResponse(wc.addCrumb(new WebRequest(url, HttpMethod.POST)));
+        assertThat(response.getStatusCode(), is(200));
+        assertThat(response.getContentAsString(), containsString("proxy-domain-id"));
+        assertThat(response.getContentAsString(), containsString("legacy-target-id"));
+        assertThat(response.getContentAsString(), containsString(CREDENTIALS_ID));
+        assertThat(response.getContentAsString().split("\"" + CREDENTIALS_ID + "\"", -1).length, is(2));
+        assertThat(response.getContentAsString(), not(containsString("unrelated-domain-id")));
+    }
+
+    private static Domain domain(String hostname) {
+        return new Domain(hostname, "", List.of(new HostnameSpecification(hostname, null)));
+    }
+
+    private static Credentials credential(String id) throws Descriptor.FormException {
+        return new UsernamePasswordCredentialsImpl(CredentialsScope.GLOBAL, id, "", "user", "password");
     }
 
     private void assertServedToPostOnly(Job<?, ?> project, Class<? extends Describable<?>> type, String method)
