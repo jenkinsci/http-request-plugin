@@ -237,6 +237,31 @@ class HttpRequestTest extends HttpRequestTestBase {
     }
 
     @Test
+    void passBuildParametersBeforeUrlFragments() throws Exception {
+        registerHandler("/query", HttpMode.GET, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                return okText(response, "Received query: " + request.getHttpURI().getQuery(), callback);
+            }
+        });
+
+        FreeStyleProject project = j.createFreeStyleProject();
+        project.addProperty(new ParametersDefinitionProperty(new StringParameterDefinition("param", "default")));
+        for (String suffix : List.of("?tag=old%20value&encoded=%2f%2B&literal=one+two#client", "#client?only")) {
+            HttpRequest request = new HttpRequest(baseURL() + "/query" + suffix);
+            request.setPassBuildParameters(true);
+            request.setConsoleLogResponseBody(true);
+            project.getBuildersList().add(request);
+        }
+        j.configRoundtrip(project);
+
+        FreeStyleBuild build = j.assertBuildStatusSuccess(project.scheduleBuild2(0, new UserIdCause(),
+                new ParametersAction(new StringParameterValue("param", "new + & # %"))).get());
+        j.assertLogContains("Received query: tag=old%20value&encoded=%2f%2B&literal=one+two&param=new+%2B+%26+%23+%25", build);
+        j.assertLogContains("Received query: param=new+%2B+%26+%23+%25", build);
+    }
+
+    @Test
     void replaceParametersInRequestBody() throws Exception {
 
         // Prepare the server

@@ -42,6 +42,7 @@ import hudson.remoting.VirtualChannel;
 import hudson.util.FormValidation;
 import hudson.util.ListBoxModel;
 
+import jenkins.plugins.http_request.util.HttpClientUtil;
 import jenkins.plugins.http_request.util.HttpRequestCredentialHeader;
 import jenkins.plugins.http_request.util.HttpRequestFormDataPart;
 import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
@@ -382,22 +383,7 @@ public final class HttpRequestStep extends Step {
         for (HttpRequestQueryParameter parameter : queryParameters) {
             additionalQuery.addParameter(parameter.getName(), parameter.getValue());
         }
-        String encodedQuery = additionalQuery.build().getRawQuery();
-
-        int fragmentStart = url.indexOf('#');
-        if (fragmentStart < 0) {
-            fragmentStart = url.length();
-        }
-        int queryStart = url.indexOf('?');
-        String separator;
-        if (queryStart < 0 || queryStart > fragmentStart) {
-            separator = "?";
-        } else if (queryStart == fragmentStart - 1 || url.charAt(fragmentStart - 1) == '&') {
-            separator = "";
-        } else {
-            separator = "&";
-        }
-        return url.substring(0, fragmentStart) + separator + encodedQuery + url.substring(fragmentStart);
+        return HttpClientUtil.appendEncodedQuery(url, additionalQuery.build().getRawQuery());
     }
 
     List<HttpRequestNameValuePair> resolveHeaders() throws AbortException {
