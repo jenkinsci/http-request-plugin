@@ -25,8 +25,7 @@ execution in Jenkins and depending on the HTTP response the job can be marked as
 (configurable). For example, responses such as 404 and 500 can make the job fail. When a
 job fails it will log the response to help identify the problem.
 
-According to the setting of HTTP mode the request will be performed either using HTTP GET or POST.
-If there is no such setting then it will use the default from global settings. Default there is POST.
+Select the HTTP method in the job configuration or with `httpMode` in Pipeline. The default is GET.
 
 == Features
 
@@ -64,15 +63,8 @@ Set any custom header that you require, enabling you to interact with APIs or we
 
 === Basic plugin features
 
-[NOTE]
-.Feature Availability
-====
-The following features are only present in the non-pipeline version of the plugin. For the Pipeline 
-version, these features are available programmatically.
-====
-
-* You can send the build parameters as URL query strings
-* You can store the response to a file, built-in to the plugin
+* Freestyle jobs can automatically include build parameters in the request. Pipeline can send selected parameters with `queryParameters`.
+* Both Freestyle and Pipeline can save the response directly to a file.
 
 === Pipeline features
 
@@ -86,8 +78,16 @@ httpRequest url: 'https://httpbin.org/get?format=json',
 
 Repeat a name in multiple entries to send more than one value. An entry with no `value` is sent as `verbose` in this example.
 
-If you wish to save the response to a file, you need to grab a workspace. You can do this with a 
-`node` Pipeline step. For example:
+Use `outputFile` within a `node` block to save the response directly to a file in the workspace. The optional `label` gives the request a descriptive name in Pipeline views.
+
+[source,groovy]
+----
+node {
+    httpRequest url: 'https://httpbin.org/get', outputFile: 'response.json', label: 'Save response'
+}
+----
+
+You can also process the response in Pipeline and write it to a file yourself:
 
 [source,groovy]
 ----
@@ -260,6 +260,15 @@ def response = httpRequest responseHandle: 'NONE', validResponseCodes: '200,404'
                            url: 'https://api.github.com/orgs/${orgName}'
 ----
 
+The plugin follows HTTP redirects by default. Set `followRedirects: false` to receive the redirect response directly. Include its status code in `validResponseCodes` if the redirect is expected.
+
+[source,groovy]
+----
+def response = httpRequest url: 'https://httpbin.org/redirect/1',
+                           followRedirects: false, validResponseCodes: '302'
+println("Status: ${response.status}")
+----
+
 You can send a request with accepted response content
 
 [source,groovy]
@@ -369,22 +378,24 @@ If Jenkins is restarted before the HTTP response comes back, the build will fail
 
 == Building
 
-The plugin can be built and tested locally using a Maven Docker container:
+Build and test the plugin locally with JDK 21 and Maven:
 
 [source, bash]
 ----
-docker run -it --rm -v "$(pwd)":/usr/src/mymaven -w /usr/src/mymaven maven:3.3-jdk-8 mvn test
+mvn verify
 ----
 
 == Configure Global Settings
 
-image::docs/images/configure-http-request-global.png[]
+In *Manage Jenkins* > *System*, find the *HTTP Request* section to configure Form Authentication. The configuration screenshots show Jenkins 2.595.
+
+image::docs/images/configure-http-request-global.png[HTTP Request form authentication settings in Jenkins]
 
 == Configure Build Step in your Jenkins job
 
-image::docs/images/configure-http-request-build-step.png[]
+image::docs/images/configure-http-request-build-step.png[HTTP Request Freestyle build step configuration in Jenkins]
 
-Under *Headers*, add a *Credential-backed header* to use a Jenkins Secret text credential.
+Open *Advanced*, then under *Headers*, add a *Credential-backed header* to use a Jenkins Secret text credential.
 For a bearer token, enter `Authorization` as the header name, the Secret text credential ID, and the literal prefix `Bearer ` including its trailing space.
 Leave the prefix empty if the credential already contains the complete header value.
 The build log masks the credential value, and the request stops before following a redirect to a different origin.
@@ -410,16 +421,16 @@ named "`os`" will exist.
 [CAUTION]
 .Regarding Logging & Sensitive Information
 ====
-Every execution will log all parameters. Be careful to not pass private information such as 
-passwords or personal information.
+Request URLs and ordinary parameter values can appear in build logs. Use Jenkins credentials where supported and avoid including passwords or personal information in URLs or parameters.
 ====
 
-image:docs/images/log.png[]
+image::docs/images/log.png[Successful HTTP request build log showing an escaped parameter and its response]
 
 == Issues
 
-Report issues and enhancements in the https://issues.jenkins.io/[Jenkins issue tracker].
-Use the `http-request-plugin` component in the `JENKINS` project.
+Report bugs and feature requests in the https://github.com/jenkinsci/http-request-plugin/issues[GitHub issue tracker].
+For questions or help using the plugin, visit the https://community.jenkins.io/[Jenkins community forum].
+Report suspected security vulnerabilities privately using the https://www.jenkins.io/security/reporting/[Jenkins security reporting process].
 
 == Contributing
 
