@@ -471,6 +471,8 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 
                     FileBody fileBody = new FileBody(new File(uploadFile.getRemote()), contentType);
                     entity = builder.addPart(multipartName, fileBody).build();
+                    // A custom header describes the file, but it would apply to the whole multipart body, which is not encoded.
+                    httpRequestBase.removeHeaders(HttpHeaders.CONTENT_ENCODING);
                 } else {
                     // set as direct entity for file upload
                     entity = new FileEntity(new File(uploadFile.getRemote()), contentType);

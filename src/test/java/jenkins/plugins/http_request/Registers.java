@@ -377,6 +377,24 @@ class Registers {
         return received;
     }
 
+    /**
+     * @return the values of the Content-Encoding header and the content of the part "file", filled in when a request arrives
+     */
+    static List<String> registerMultipartContentEncoding() {
+        List<String> received = new CopyOnWriteArrayList<>();
+        registerHandler("/multipartContentEncoding", HttpMode.POST, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                String contentType = request.getHeaders().get(HttpHeader.CONTENT_TYPE);
+                MultiPartFormData.Parts parts = MultiPartFormData.getParts(request, request, contentType, new MultiPartConfig.Builder().build());
+                received.add(request.getHeaders().getValuesList(HttpHeader.CONTENT_ENCODING) + " "
+                        + parts.getFirst("file").getContentAsString(StandardCharsets.UTF_8));
+                return okAllIsWell(response, callback);
+            }
+        });
+        return received;
+    }
+
     static void registerUnwrappedPutFileUpload(final File uploadFile, final String responseText) {
         registerHandler("/uploadFile/" + uploadFile.getName(), HttpMode.PUT, new SimpleHandler() {
 
