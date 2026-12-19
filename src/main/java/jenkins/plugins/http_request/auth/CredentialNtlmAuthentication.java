@@ -70,7 +70,9 @@ public class CredentialNtlmAuthentication implements Authenticator {
 			Lookup<AuthSchemeFactory> authRegistry = RegistryBuilder.<AuthSchemeFactory>create()
 					.register(StandardAuthScheme.NTLM, NTLMSchemeFactory.INSTANCE)
 					.build();
-			RequestConfig config = RequestConfig.custom().setTargetPreferredAuthSchemes(List.of(StandardAuthScheme.NTLM))
+			RequestConfig existingConfig = context.getRequestConfig();
+			RequestConfig config = RequestConfig.copy(existingConfig != null ? existingConfig : RequestConfig.DEFAULT)
+					.setTargetPreferredAuthSchemes(List.of(StandardAuthScheme.NTLM))
 					.build();
 
             clientBuilder

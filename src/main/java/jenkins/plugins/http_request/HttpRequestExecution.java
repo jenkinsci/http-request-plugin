@@ -15,6 +15,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.UnknownHostException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyManagementException;
 import java.security.NoSuchAlgorithmException;
@@ -56,6 +57,7 @@ import org.apache.hc.core5.http.config.Registry;
 import org.apache.hc.core5.http.config.RegistryBuilder;
 import org.apache.hc.core5.http.io.entity.FileEntity;
 import org.apache.hc.core5.http.message.BasicHeader;
+import org.apache.hc.core5.http.message.BasicNameValuePair;
 import org.jenkinsci.plugins.plaincredentials.StringCredentials;
 import org.apache.hc.client5.http.entity.mime.HttpMultipartMode;
 import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
@@ -436,15 +438,13 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 
                 for (HttpRequestFormDataPart part : formData) {
                     if (part.getFileName() == null || part.getFileName().isEmpty()) {
-                        ContentType textContentType = part.getContentType() == null || part.getContentType().isEmpty()
-                                ? ContentType.TEXT_PLAIN
-                                : ContentType.create(part.getContentType());
-                        builder.addTextBody(part.getName(), part.getBody(),
-                                textContentType);
+                        ContentType textContentType = textContentType(part);
+                        // addTextBody would encode the text as US-ASCII when the content type has no charset
+                        builder.addBinaryBody(part.getName(), encodeText(part, textContentType), textContentType, null);
                     } else {
                         ContentType fileContentType = part.getContentType() == null || part.getContentType().isEmpty()
                                 ? ContentType.APPLICATION_OCTET_STREAM
-                                : ContentType.create(part.getContentType());
+                                : ContentType.parse(part.getContentType());
                         builder.addBinaryBody(part.getName(),
                                 new File(part.getResolvedUploadFile().getRemote()),
                                 fileContentType, part.getFileName());
@@ -484,6 +484,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             }
 
             HttpClientContext context = HttpClientContext.create();
+            context.setRequestConfig(defaultRequestConfig);
             httpclient = auth(clientBuilder, httpRequestBase, context);
             if (disableRedirects) {
                 // Apply the opt-out after any form authentication requests finish.
@@ -512,6 +513,25 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                 }
             }
         }
+    }
+
+    private static ContentType textContentType(HttpRequestFormDataPart part) {
+        ContentType contentType = part.getContentType() == null || part.getContentType().isEmpty()
+                ? ContentType.create("text/plain")
+                : ContentType.parse(part.getContentType());
+        // Without a charset, the receiver may read plain text as US-ASCII.
+        return contentType.getCharset() == null && ContentType.TEXT_PLAIN.isSameMimeType(contentType)
+                ? contentType.withParameters(new BasicNameValuePair("charset", StandardCharsets.UTF_8.name()))
+                : contentType;
+    }
+
+    private static byte[] encodeText(HttpRequestFormDataPart part, ContentType contentType) throws AbortException {
+        Charset charset = contentType.getCharset(StandardCharsets.UTF_8);
+        if (!charset.canEncode() || !charset.newEncoder().canEncode(part.getBody())) {
+            throw new AbortException("The text of the form data part '" + part.getName()
+                    + "' cannot be encoded as " + charset.name());
+        }
+        return part.getBody().getBytes(charset);
     }
 
     private void addCredentialHeaders(HttpUriRequestBase request) throws AbortException {
