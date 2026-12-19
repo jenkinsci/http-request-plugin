@@ -39,7 +39,7 @@
             <f:entry title="Custom headers">
                 <f:repeatableProperty field="customHeaders" />
             </f:entry>
-            <f:entry field="credentialHeaders" title="Credential-backed headers">
+            <f:entry field="credentialHeaders" title="Credential-backed headers" help="/plugin/http_request/help-credentialHeaders.html">
                 <f:repeatableProperty field="credentialHeaders" />
             </f:entry>
         </f:section>

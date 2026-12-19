@@ -240,6 +240,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
             if (credential == null) {
                 throw new AbortException("Secret text credential '" + credentialsId + "' is unavailable for header '" + name + "'");
             }
+            CredentialsProvider.trackAll(run, credential);
             resolved.add(new ResolvedCredentialHeader(name, header.getPrefix(), CredentialsProvider.snapshot(credential)));
         }
         return resolved;
@@ -315,6 +316,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         if (authentication != null && !authentication.isEmpty()) {
             Authenticator auth = HttpRequestGlobalConfig.get().getAuthentication(authentication);
             String unsupportedType = null;
+            boolean secretText = false;
 
             if (auth == null) {
                 StandardCredentials credential = findCredential(
@@ -337,6 +339,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                     }
                     if (auth == null) {
                         unsupportedType = credential.getDescriptor().getDisplayName();
+                        secretText = credential instanceof StringCredentials;
                     }
                 }
             }
@@ -347,7 +350,8 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
                     // the credential exists, so it must not be reported as missing
                     throw new IllegalStateException("Authentication '" + authentication
                             + "' is of the credential type '" + unsupportedType + "', which is not supported. "
-                            + "Use a Username with password or a Certificate credential.");
+                            + "Use a Username with password or a Certificate credential."
+                            + (secretText ? " For Secret text, configure credentialHeaders to supply a request header." : ""));
                 }
                 throw new IllegalStateException("Authentication '" + authentication + "' doesn't exist anymore");
             }

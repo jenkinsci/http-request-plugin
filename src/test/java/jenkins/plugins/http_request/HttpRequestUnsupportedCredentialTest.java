@@ -12,7 +12,9 @@ import com.cloudbees.plugins.credentials.impl.BaseStandardCredentials;
 
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.model.Result;
+import hudson.util.Secret;
 
+import org.jenkinsci.plugins.plaincredentials.impl.StringCredentialsImpl;
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition;
 import org.jenkinsci.plugins.workflow.job.WorkflowJob;
 import org.jenkinsci.plugins.workflow.job.WorkflowRun;
@@ -55,6 +57,27 @@ class HttpRequestUnsupportedCredentialTest {
 
         j.assertBuildStatus(Result.FAILURE, run);
         j.assertLogContains("Authentication 'missing' doesn't exist anymore", run);
+    }
+
+    @Test
+    void secretTextAuthenticationSuggestsCredentialHeaders(JenkinsRule j) throws Exception {
+        String token = "synthetic-secret-text-token";
+        Map<Domain, List<Credentials>> credentials = new HashMap<>();
+        credentials.put(Domain.global(), List.of(new StringCredentialsImpl(
+                CredentialsScope.GLOBAL, "secret-token", "", Secret.fromString(token))));
+        SystemCredentialsProvider.getInstance().setDomainCredentialsMap(credentials);
+
+        WorkflowJob job = j.jenkins.createProject(WorkflowJob.class, "secret-text-authentication");
+        job.setDefinition(new CpsFlowDefinition(
+                "httpRequest url: 'http://localhost:1/', authentication: 'secret-token'\n", true));
+
+        WorkflowRun run = job.scheduleBuild2(0).get();
+
+        j.assertBuildStatus(Result.FAILURE, run);
+        j.assertLogContains("Authentication 'secret-token' is of the credential type", run);
+        j.assertLogContains("Use a Username with password or a Certificate credential.", run);
+        j.assertLogContains("For Secret text, configure credentialHeaders to supply a request header.", run);
+        j.assertLogNotContains(token, run);
     }
 
     /** A credential of a type that the plugin does not use. */
