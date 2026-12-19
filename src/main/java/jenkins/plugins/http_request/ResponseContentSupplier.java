@@ -270,4 +270,8 @@ public class ResponseContentSupplier implements Serializable, AutoCloseable {
     void setHttpClient(CloseableHttpClient httpclient) {
         this.httpclient = httpclient;
     }
+
+    void discardContentStream() {
+        contentStream = null;
+    }
 }
