@@ -7,8 +7,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import jakarta.servlet.ServletException;
 
@@ -379,6 +381,39 @@ class Registers {
                     received.put(name + " Content-Type", partType.toString());
                     received.put(name, part.getContentAsString(partType.getCharset(StandardCharsets.UTF_8)));
                 }
+                return okAllIsWell(response, callback);
+            }
+        });
+        return received;
+    }
+
+    /**
+     * @return the values of the Content-Encoding header of each request, filled in when the requests arrive
+     */
+    static List<List<String>> registerUploadContentEncoding() {
+        List<List<String>> received = new CopyOnWriteArrayList<>();
+        registerHandler("/uploadContentEncoding", HttpMode.PUT, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                received.add(request.getHeaders().getValuesList(HttpHeader.CONTENT_ENCODING));
+                return okAllIsWell(response, callback);
+            }
+        });
+        return received;
+    }
+
+    /**
+     * @return the values of the Content-Encoding header and the content of the part "file", filled in when a request arrives
+     */
+    static List<String> registerMultipartContentEncoding() {
+        List<String> received = new CopyOnWriteArrayList<>();
+        registerHandler("/multipartContentEncoding", HttpMode.POST, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) {
+                String contentType = request.getHeaders().get(HttpHeader.CONTENT_TYPE);
+                MultiPartFormData.Parts parts = MultiPartFormData.getParts(request, request, contentType, new MultiPartConfig.Builder().build());
+                received.add(request.getHeaders().getValuesList(HttpHeader.CONTENT_ENCODING) + " "
+                        + parts.getFirst("file").getContentAsString(StandardCharsets.UTF_8));
                 return okAllIsWell(response, callback);
             }
         });

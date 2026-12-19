@@ -13,11 +13,14 @@ import static jenkins.plugins.http_request.Registers.registerInvalidStatusCode;
 import static jenkins.plugins.http_request.Registers.registerReqAction;
 import static jenkins.plugins.http_request.Registers.registerRequestChecker;
 import static jenkins.plugins.http_request.Registers.registerTimeout;
+import static jenkins.plugins.http_request.Registers.registerMultipartContentEncoding;
+import static jenkins.plugins.http_request.Registers.registerUploadContentEncoding;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
+import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
@@ -990,6 +993,42 @@ class HttpRequestStepTest extends HttpRequestTestBase {
 
         j.assertLogContains("The text of the form data part 'latin1' cannot be encoded as ISO-8859-1", run);
         assertEquals(Map.of(), received);
+    }
+
+    @Test
+    void testUploadFileSendsContentEncodingOnlyWhenSet() throws Exception {
+        File uploadFile = File.createTempFile("upload", ".gz", folder);
+        List<List<String>> received = registerUploadContentEncoding();
+
+        WorkflowJob proj = j.jenkins.createProject(WorkflowJob.class, "uploadContentEncoding");
+        String request = "httpRequest httpMode: 'PUT', url: '" + baseURL() + "/uploadContentEncoding', "
+                + "wrapAsMultipart: false, uploadFile: '" + FilenameUtils.separatorsToUnix(uploadFile.getPath()) + "'";
+        proj.setDefinition(new CpsFlowDefinition("node {\n"
+                + request + "\n"
+                + request + ", customHeaders: [[name: 'Content-Encoding', value: 'gzip']]\n"
+                + "}", true));
+
+        j.buildAndAssertSuccess(proj);
+
+        assertEquals(List.of(List.of(), List.of("gzip")), received);
+    }
+
+    @Test
+    void testMultipartUploadDoesNotSendContentEncodingOfFile() throws Exception {
+        File uploadFile = File.createTempFile("upload", ".gz", folder);
+        Files.writeString(uploadFile.toPath(), "file content");
+        List<String> received = registerMultipartContentEncoding();
+
+        WorkflowJob proj = j.jenkins.createProject(WorkflowJob.class, "multipartContentEncoding");
+        proj.setDefinition(new CpsFlowDefinition("node {\n"
+                + "httpRequest httpMode: 'POST', url: '" + baseURL() + "/multipartContentEncoding', "
+                + "multipartName: 'file', uploadFile: '" + FilenameUtils.separatorsToUnix(uploadFile.getPath()) + "', "
+                + "customHeaders: [[name: 'Content-Encoding', value: 'gzip']]\n"
+                + "}", true));
+
+        j.buildAndAssertSuccess(proj);
+
+        assertEquals(List.of("[] file content"), received);
     }
 
     @Test
