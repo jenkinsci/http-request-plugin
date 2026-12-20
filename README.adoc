@@ -49,8 +49,8 @@ Use a certificate from a Jenkins stored credential to authenticate your HTTPS re
 * Specify a required string in the response:
 Ensure that a specific string is present in the response by specifying it beforehand. If the string is not present, the build will fail, alerting you to the issue.
 
-* Set a connection timeout limit:
-Prevent builds from taking too long by setting a connection timeout limit. If the limit is exceeded, the build will fail, saving you time and resources.
+* Set HTTP timeouts:
+Set a timeout for obtaining a connection, establishing it (including the HTTPS handshake), and waiting for response data.
 
 * Set an "Accept" header directly:
 Set the "Accept" header directly, providing greater control over the type of data that the server returns in response to a request.
@@ -303,18 +303,22 @@ def response = httpRequest responseHandle: 'STRING',
                            validResponseCodes: '200,404', validResponseContent: 'token'
 ----
 
-You can send a request with connection timeout
+Use `timeout` to limit connection setup and response waiting in seconds. The default is zero, which disables these timeouts.
 
 [source,groovy]
 ----
-def response = httpRequest timeout: 30, url: 'https://api.github.com/orgs/${orgName}'
+def response = httpRequest timeout: 30, url: 'https://example.com/api'
 ----
 
-You can send a request where output is written to file
+For an overall Pipeline deadline, use the Pipeline `timeout` step around the request.
+
+Write a response to a file by running the request in a workspace. Use `responseHandle: 'NONE'` if you only need the file and response metadata.
 
 [source,groovy]
 ----
-def response = httpRequest outputFile: 'readme.txt', url:'https://api.github.com/orgs/${orgName}'
+node {
+    httpRequest url: 'https://example.com/api', outputFile: 'response.json', responseHandle: 'NONE'
+}
 ----
 
 You can send a request where response is printed on the console
@@ -332,13 +336,20 @@ You can send a request without logging output — with logs turned off
 def response = httpRequest quiet: true, url:'https://api.github.com/orgs/${orgName}'
 ----
 
-You can handle response
+The default response handle, `STRING`, reads the body into memory as text. `NONE` discards the body after the request and any output file handling.
+Both provide status and headers. Content validation and console response-body logging require the response text and use `STRING`.
+
+Use `LEAVE_OPEN` without an output file to read the response yourself, and close it in a `finally` block after reading.
 
 [source,groovy]
 ----
-def response = httpRequest responseHandle: 'LEAVE_OPEN',
-                           url: "https://api.github.com/orgs/${orgName}"
-response.close() // must call response.close() after a LEAVE_OPEN
+def response = httpRequest responseHandle: 'LEAVE_OPEN', url: 'https://example.com/api'
+try {
+    echo "Status: ${response.status}"
+    echo "Response: ${response.content}"
+} finally {
+    response.close()
+}
 ----
 
 You can use a Jenkins credential to authenticate the request

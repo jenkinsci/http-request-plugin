@@ -38,7 +38,7 @@
         <f:entry field="contentType" title="Content-Type" help="/plugin/http_request/help-contentType.html">
             <f:select />
         </f:entry>
-        <f:entry field="timeout" title="Connection timeout" help="/plugin/http_request/help-timeout.html">
+        <f:entry field="timeout" title="HTTP timeout (seconds)" help="/plugin/http_request/help-timeout.html">
             <f:number default="${descriptor.timeout}"/>
         </f:entry>
         <f:entry field="outputFile" title="Output response to file" help="/plugin/http_request/help-outputFile.html">
