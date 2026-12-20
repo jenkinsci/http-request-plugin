@@ -100,6 +100,15 @@ public class ResponseContentSupplier implements Serializable, AutoCloseable {
         return this.headers;
     }
 
+    /**
+     * Returns the first value of a response header, ignoring case, or null if absent.
+     */
+    @Whitelisted
+    public String getHeader(String name) {
+        List<String> values = name == null ? null : headers.get(name);
+        return values == null || values.isEmpty() ? null : values.get(0);
+    }
+
     @Whitelisted
     public String getCharset() {
         return charset;
