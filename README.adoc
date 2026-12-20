@@ -194,6 +194,18 @@ def response =  httpRequest customHeaders: [[maskValue: true, name: 'foo', value
                             url: 'https://api.github.com/orgs/${orgName}'
 ----
 
+To send a URL-encoded form with POST, PUT or PATCH, use `formParameters`. The step encodes the fields in UTF-8 and sets the Content-Type automatically.
+
+[source,groovy]
+----
+httpRequest url: 'https://example.com/api', httpMode: 'POST',
+    formParameters: [[name: 'search', value: 'a & b'],
+                     [name: 'tag', value: 'first'], [name: 'tag', value: 'second']]
+----
+
+Repeat a name to send multiple values, and use an empty or omitted value for an empty field.
+Combine with `queryParameters` if needed, but use only one request body source: `formParameters`, `requestBody`, `uploadFile` or `formData`.
+
 You can send ``multipart/form-data`` forms:
 
 [source,groovy]
