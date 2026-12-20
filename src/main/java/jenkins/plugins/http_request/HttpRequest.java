@@ -2,6 +2,7 @@ package jenkins.plugins.http_request;
 
 import java.io.IOException;
 import java.io.PrintStream;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -11,6 +12,7 @@ import java.util.stream.IntStream;
 import edu.umd.cs.findbugs.annotations.NonNull;
 
 import org.apache.hc.core5.http.HttpHeaders;
+import org.apache.hc.core5.net.URIBuilder;
 import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
@@ -50,6 +52,7 @@ import jenkins.plugins.http_request.util.HttpClientUtil;
 import jenkins.plugins.http_request.util.HttpRequestCredentialHeader;
 import jenkins.plugins.http_request.util.HttpRequestFormDataPart;
 import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
+import jenkins.plugins.http_request.util.HttpRequestQueryParameter;
 
 /**
  * @author Janario Oliveira
@@ -57,6 +60,7 @@ import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
 public class HttpRequest extends Builder {
 
     private final @NonNull String url;
+    private List<HttpRequestQueryParameter> queryParameters = Collections.emptyList();
     private Boolean ignoreSslErrors = DescriptorImpl.ignoreSslErrors;
     private HttpMode httpMode                 = DescriptorImpl.httpMode;
     private String httpProxy                  = DescriptorImpl.httpProxy;
@@ -92,6 +96,15 @@ public class HttpRequest extends Builder {
     @NonNull
     public String getUrl() {
         return url;
+    }
+
+    public List<HttpRequestQueryParameter> getQueryParameters() {
+        return queryParameters == null ? Collections.emptyList() : queryParameters;
+    }
+
+    @DataBoundSetter
+    public void setQueryParameters(List<HttpRequestQueryParameter> queryParameters) {
+        this.queryParameters = queryParameters == null ? Collections.emptyList() : new ArrayList<>(queryParameters);
     }
 
     public Boolean getIgnoreSslErrors() {
@@ -328,6 +341,9 @@ public class HttpRequest extends Builder {
     }
 
     protected Object readResolve() {
+        if (queryParameters == null) {
+            queryParameters = Collections.emptyList();
+        }
         if (customHeaders == null) {
             customHeaders = DescriptorImpl.customHeaders;
         }
@@ -386,6 +402,17 @@ public class HttpRequest extends Builder {
             List<HttpRequestNameValuePair> params = createParams(envVars, build, listener);
             if (!params.isEmpty()) {
                 url = HttpClientUtil.appendParamsToUrl(url, params);
+            }
+        }
+        if (!getQueryParameters().isEmpty()) {
+            URIBuilder additionalQuery = new URIBuilder();
+            for (HttpRequestQueryParameter parameter : getQueryParameters()) {
+                additionalQuery.addParameter(envVars.expand(parameter.getName()), envVars.expand(parameter.getValue()));
+            }
+            try {
+                url = HttpClientUtil.appendEncodedQuery(url, additionalQuery.build().getRawQuery());
+            } catch (URISyntaxException e) {
+                throw new IOException("Unable to encode query parameters", e);
             }
         }
         return url;
