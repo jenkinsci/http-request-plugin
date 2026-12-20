@@ -78,6 +78,14 @@ httpRequest url: 'https://httpbin.org/get?format=json',
 
 Repeat a name in multiple entries to send more than one value. An entry with no `value` is sent as `verbose` in this example.
 
+If your Pipeline already has a map of query names to values, use `queryParametersMap`. The map entries are encoded and appended after the entries in `queryParameters`.
+
+[source,groovy]
+----
+def query = [search: params.SEARCH, page: '2']
+httpRequest url: 'https://httpbin.org/get', queryParametersMap: query
+----
+
 Use `outputFile` within a `node` block to save the response directly to a file in the workspace. The optional `label` gives the request a descriptive name in Pipeline views.
 
 [source,groovy]
@@ -120,6 +128,9 @@ println("Status: ${response.status}")
 println("Response: ${response.content}")
 println("Headers: ${response.headers}")
 ----
+
+Use `response.getHeader('Content-Type')` to read the first value of a header by name, ignoring case.
+It returns `null` if the header is absent. Use `response.headers` to access all values of a repeated header.
 
 You may also send content in the body of the request, such as for a PATCH request:
 
