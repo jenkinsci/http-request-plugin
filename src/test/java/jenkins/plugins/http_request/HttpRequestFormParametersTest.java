@@ -31,15 +31,16 @@ class HttpRequestFormParametersTest extends HttpRequestTestBase {
                 ContentType type = ContentType.parse(request.getHeaders().get(HttpHeader.CONTENT_TYPE));
                 assertEquals(ContentType.APPLICATION_FORM_URLENCODED.getMimeType(), type.getMimeType());
                 assertEquals(UTF_8, type.getCharset());
-                assertEquals("page=2", request.getHttpURI().getQuery());
+                assertEquals("format=json&page=2&sort=a%20b", request.getHttpURI().getQuery());
                 return okText(response, requestBody(request), callback);
             }
         });
 
         WorkflowJob job = j.createProject(WorkflowJob.class);
         job.setDefinition(new CpsFlowDefinition("""
-                def response = httpRequest url: '%s/form-fields',
+                def response = httpRequest url: '%s/form-fields?format=json',
                     httpMode: '%s', queryParameters: [[name: 'page', value: '2']],
+                    queryParametersMap: [sort: 'a b'],
                     formParameters: [[name: 'caf\u00e9 & search', value: 'Z\u00fcrich / + %%'],
                                      [name: 'tag', value: 'first'], [name: 'tag', value: 'second'],
                                      [name: 'empty', value: ''], [name: 'unset']]
