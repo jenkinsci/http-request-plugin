@@ -57,6 +57,9 @@
         <f:entry field="requestBody" title="Request body" help="/plugin/http_request/help-requestBody.html">
             <f:textarea />
         </f:entry>
+        <f:entry field="formParameters" title="URL-encoded form parameters">
+            <f:repeatableProperty field="formParameters"/>
+        </f:entry>
         <f:entry field="wrapAsMultipart" title="Wrap as Multipart request?" help="/plugin/http_request/help-wrapAsMultipart.html">
             <f:booleanRadio />
         </f:entry>

@@ -6,8 +6,10 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 
+import hudson.model.Items;
 import jenkins.plugins.http_request.auth.FormAuthentication;
 import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
+import jenkins.plugins.http_request.util.HttpRequestFormParameter;
 import jenkins.plugins.http_request.util.HttpRequestQueryParameter;
 import jenkins.plugins.http_request.util.RequestAction;
 
@@ -95,6 +97,26 @@ class HttpRequestStepRoundTripTest {
         assertEquals(1, restored.getQueryParameters().size());
         assertEquals("search", restored.getQueryParameters().get(0).getName());
         assertEquals("a & b", restored.getQueryParameters().get(0).getValue());
+    }
+
+    @Test
+    void formParametersRoundTrip(JenkinsRule j) throws Exception {
+        HttpRequestStep configured = new HttpRequestStep("https://example.test/");
+        configured.setHttpMode(HttpMode.POST);
+        HttpRequestFormParameter parameter = new HttpRequestFormParameter("search");
+        parameter.setValue("a & b");
+        configured.setFormParameters(List.of(parameter, new HttpRequestFormParameter("empty"),
+                new HttpRequestFormParameter("other")));
+
+        HttpRequestStep restored = new StepConfigTester(j).configRoundTrip(configured);
+
+        assertEquals(3, restored.getFormParameters().size());
+        assertEquals("search", restored.getFormParameters().get(0).getName());
+        assertEquals("a & b", restored.getFormParameters().get(0).getValue());
+
+        HttpRequestStep serialized = (HttpRequestStep) Items.XSTREAM2.fromXML(Items.XSTREAM2.toXML(configured));
+        assertEquals(3, serialized.getFormParameters().size());
+        assertEquals("a & b", serialized.getFormParameters().get(0).getValue());
     }
 
     private static void configRoundTrip(JenkinsRule j) throws Exception {
