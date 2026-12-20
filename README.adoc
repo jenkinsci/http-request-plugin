@@ -129,6 +129,9 @@ println("Response: ${response.content}")
 println("Headers: ${response.headers}")
 ----
 
+Use `response.getHeader('Content-Type')` to read the first value of a header by name, ignoring case.
+It returns `null` if the header is absent. Use `response.headers` to access all values of a repeated header.
+
 You may also send content in the body of the request, such as for a PATCH request:
 
 [source,groovy]
