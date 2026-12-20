@@ -3,6 +3,7 @@ package jenkins.plugins.http_request;
 import java.io.IOException;
 import java.io.Serial;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -15,8 +16,11 @@ import java.util.TreeSet;
 
 import edu.umd.cs.findbugs.annotations.NonNull;
 
+import org.apache.hc.client5.http.entity.UrlEncodedFormEntity;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.HttpHeaders;
+import org.apache.hc.core5.http.message.BasicNameValuePair;
 import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.net.URIBuilder;
 import org.jenkinsci.plugins.workflow.actions.LabelAction;
@@ -49,6 +53,7 @@ import hudson.util.ListBoxModel;
 import jenkins.plugins.http_request.util.HttpClientUtil;
 import jenkins.plugins.http_request.util.HttpRequestCredentialHeader;
 import jenkins.plugins.http_request.util.HttpRequestFormDataPart;
+import jenkins.plugins.http_request.util.HttpRequestFormParameter;
 import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
 import jenkins.plugins.http_request.util.HttpRequestQueryParameter;
 
@@ -75,6 +80,7 @@ public final class HttpRequestStep extends Step {
     private Boolean quiet                     = DescriptorImpl.quiet;
     private String authentication             = DescriptorImpl.authentication;
     private String requestBody                = DescriptorImpl.requestBody;
+    private List<HttpRequestFormParameter> formParameters = Collections.emptyList();
     private String uploadFile                 = DescriptorImpl.uploadFile;
     private String multipartName              = DescriptorImpl.multipartName;
     private boolean wrapAsMultipart           = DescriptorImpl.wrapAsMultipart;
@@ -235,6 +241,15 @@ public final class HttpRequestStep extends Step {
         return requestBody;
     }
 
+    public List<HttpRequestFormParameter> getFormParameters() {
+        return formParameters == null ? Collections.emptyList() : Collections.unmodifiableList(formParameters);
+    }
+
+    @DataBoundSetter
+    public void setFormParameters(List<HttpRequestFormParameter> formParameters) {
+        this.formParameters = formParameters == null ? Collections.emptyList() : new ArrayList<>(formParameters);
+    }
+
     @DataBoundSetter
     public void setUseSystemProperties(Boolean useSystemProperties) {
         this.useSystemProperties = useSystemProperties;
@@ -390,9 +405,39 @@ public final class HttpRequestStep extends Step {
         return HttpClientUtil.appendEncodedQuery(url, additionalQuery.build().getRawQuery());
     }
 
+    private boolean hasFormParameters() {
+        return formParameters != null && !formParameters.isEmpty();
+    }
+
+    String resolveBody() throws IOException {
+        if (!hasFormParameters()) {
+            return requestBody;
+        }
+        if (httpMode != HttpMode.POST && httpMode != HttpMode.PUT && httpMode != HttpMode.PATCH) {
+            throw new AbortException("formParameters requires POST, PUT or PATCH");
+        }
+        if (Util.fixEmpty(requestBody) != null || Util.fixEmptyAndTrim(uploadFile) != null
+                || (formData != null && !formData.isEmpty())) {
+            throw new AbortException("formParameters cannot be combined with requestBody, uploadFile or formData");
+        }
+        var parameters = formParameters.stream()
+                .map(parameter -> new BasicNameValuePair(parameter.getName(),
+                        parameter.getValue() == null ? "" : parameter.getValue()))
+                .toList();
+        try (var content = new UrlEncodedFormEntity(parameters, StandardCharsets.UTF_8).getContent()) {
+            return new String(content.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
     List<HttpRequestNameValuePair> resolveHeaders() throws AbortException {
         final List<HttpRequestNameValuePair> headers = new ArrayList<>();
-        if (contentType != null && contentType != MimeType.NOT_SET) {
+        if (hasFormParameters()) {
+            if (contentType != null && contentType != MimeType.NOT_SET && contentType != MimeType.APPLICATION_FORM) {
+                throw new AbortException("formParameters requires contentType APPLICATION_FORM or NOT_SET");
+            }
+            headers.add(new HttpRequestNameValuePair(HttpHeaders.CONTENT_TYPE,
+                    ContentType.APPLICATION_FORM_URLENCODED.withCharset(StandardCharsets.UTF_8).toString()));
+        } else if (contentType != null && contentType != MimeType.NOT_SET) {
             headers.add(new HttpRequestNameValuePair(HttpHeaders.CONTENT_TYPE, contentType.getContentType().toString()));
         }
         if (acceptType != null && acceptType != MimeType.NOT_SET) {
@@ -400,6 +445,9 @@ public final class HttpRequestStep extends Step {
         }
         for (HttpRequestNameValuePair header : customHeaders) {
             String headerName = header.getName();
+            if (hasFormParameters() && HttpHeaders.CONTENT_TYPE.equalsIgnoreCase(headerName)) {
+                throw new AbortException("formParameters sets Content-Type automatically");
+            }
             String headerValue = header.getValue();
             boolean maskValue = headerName.equalsIgnoreCase(HttpHeaders.AUTHORIZATION) ||
                     header.getMaskValue();

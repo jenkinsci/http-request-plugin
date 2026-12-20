@@ -181,6 +181,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
 
     static HttpRequestExecution from(HttpRequestStep step, TaskListener taskListener, Execution execution)
             throws IOException, InterruptedException, URISyntaxException {
+        String body = step.resolveBody();
         List<HttpRequestNameValuePair> headers = step.resolveHeaders();
         FilePath outputFile = execution.resolveOutputFile();
         FilePath uploadFile = execution.resolveUploadFile();
@@ -195,7 +196,7 @@ public class HttpRequestExecution extends MasterToSlaveCallable<ResponseContentS
         return new HttpRequestExecution(
                 step.resolveUrl(), step.getHttpMode(), step.isIgnoreSslErrors(),
                 step.getHttpProxy(), step.getProxyAuthentication(),
-                step.getRequestBody(), headers, credentialHeaders, step.getTimeout(),
+                body, headers, credentialHeaders, step.getTimeout(),
                 uploadFile, step.getMultipartName(), step.isWrapAsMultipart(),
                 step.getAuthentication(), step.isUseNtlm(), step.getUseSystemProperties(), step.isUseEnvironmentProxy(),
                 step.isFollowRedirects(), formData,
