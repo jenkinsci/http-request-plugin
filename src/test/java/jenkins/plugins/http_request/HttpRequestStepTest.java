@@ -16,6 +16,7 @@ import static jenkins.plugins.http_request.Registers.registerTimeout;
 import static jenkins.plugins.http_request.Registers.registerMultipartContentEncoding;
 import static jenkins.plugins.http_request.Registers.registerUploadContentEncoding;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.File;
 import java.io.IOException;
@@ -23,6 +24,7 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +47,8 @@ import org.jvnet.hudson.test.Issue;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
 import hudson.model.Result;
+import hudson.AbortException;
+import hudson.model.Items;
 
 import jenkins.plugins.http_request.auth.FormAuthentication;
 import jenkins.plugins.http_request.util.HttpRequestNameValuePair;
@@ -149,6 +153,57 @@ class HttpRequestStepTest extends HttpRequestTestBase {
         j.assertLogContains(
                 "Query and body: tag=old%20value&encoded=%2f%2B&literal=one+two&tag=second&tag=new&tag=last\noriginal body",
                 run);
+    }
+
+    @Test
+    void appendsMapQueryParametersAfterListAndExistingQuery() throws Exception {
+        registerHandler("/query-map", HttpMode.POST, new SimpleHandler() {
+            @Override
+            boolean doHandle(Request request, Response response, Callback callback) throws IOException {
+                return okText(response, request.getHttpURI().getQuery() + "\n" + requestBody(request), callback);
+            }
+        });
+
+        WorkflowJob job = j.jenkins.createProject(WorkflowJob.class, "query-map");
+        job.setDefinition(new CpsFlowDefinition("""
+                def values = ['tag': 'map value', 'city & caf\u00e9': 'Z\u00fcrich / + & = # %%', 'flag': null, 'empty': '']
+                def response = httpRequest(
+                    url: '%s/query-map?tag=old%%20value&encoded=%%2f%%2B#client',
+                    httpMode: 'POST', requestBody: 'original body',
+                    queryParameters: [[name: 'tag', value: 'list value']],
+                    queryParametersMap: values)
+                echo "Query and body: ${response.content}"
+                """.formatted(baseURL()), true));
+
+        WorkflowRun run = j.buildAndAssertSuccess(job);
+        j.assertLogContains(
+                "Query and body: tag=old%20value&encoded=%2f%2B&tag=list%20value&tag=map%20value"
+                    + "&city%20%26%20caf%C3%A9=Z%C3%BCrich%20%2F%20%2B%20%26%20%3D%20%23%20%25&flag&empty=\noriginal body",
+                run);
+    }
+
+    @Test
+    void preservesQueryMapThroughStepSerialization() throws Exception {
+        HttpRequestStep step = new HttpRequestStep("https://example.test/?existing=first");
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("search", "a & b");
+        values.put("flag", null);
+        step.setQueryParametersMap(values);
+        values.put("extra", "not part of the step");
+
+        HttpRequestStep restored = (HttpRequestStep) Items.XSTREAM2.fromXML(Items.XSTREAM2.toXML(step));
+        assertEquals("https://example.test/?existing=first&search=a%20%26%20b&flag", restored.resolveUrl());
+        restored.setQueryParametersMap(null);
+        assertEquals("https://example.test/?existing=first", restored.resolveUrl());
+    }
+
+    @Test
+    void rejectsNullQueryMapName() {
+        HttpRequestStep step = new HttpRequestStep("https://example.test/");
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put(null, "value");
+        step.setQueryParametersMap(values);
+        assertThrows(AbortException.class, step::resolveUrl);
     }
 
     @Test

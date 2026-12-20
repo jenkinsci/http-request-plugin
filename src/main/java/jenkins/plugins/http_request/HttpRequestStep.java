@@ -62,6 +62,7 @@ public final class HttpRequestStep extends Step {
     private final @NonNull String url;
     private String label;
     private List<HttpRequestQueryParameter> queryParameters = Collections.emptyList();
+    private Map<String, String> queryParametersMap;
     private boolean ignoreSslErrors = DescriptorImpl.ignoreSslErrors;
     private HttpMode httpMode                 = DescriptorImpl.httpMode;
     private String httpProxy                  = DescriptorImpl.httpProxy;
@@ -116,6 +117,15 @@ public final class HttpRequestStep extends Step {
     @DataBoundSetter
     public void setQueryParameters(List<HttpRequestQueryParameter> queryParameters) {
         this.queryParameters = queryParameters == null ? Collections.emptyList() : List.copyOf(queryParameters);
+    }
+
+    public Map<String, String> getQueryParametersMap() {
+        return queryParametersMap == null ? Collections.emptyMap() : Collections.unmodifiableMap(queryParametersMap);
+    }
+
+    @DataBoundSetter
+    public void setQueryParametersMap(Map<String, String> queryParametersMap) {
+        this.queryParametersMap = queryParametersMap == null ? null : new LinkedHashMap<>(queryParametersMap);
     }
 
     public boolean isIgnoreSslErrors() {
@@ -377,15 +387,26 @@ public final class HttpRequestStep extends Step {
         return (DescriptorImpl) super.getDescriptor();
     }
 
-    String resolveUrl() throws URISyntaxException {
-        if (queryParameters == null || queryParameters.isEmpty()) {
+    String resolveUrl() throws URISyntaxException, AbortException {
+        if ((queryParameters == null || queryParameters.isEmpty())
+                && (queryParametersMap == null || queryParametersMap.isEmpty())) {
             return url;
         }
 
         // Encode only the additions so the existing query keeps its original escaping.
         URIBuilder additionalQuery = new URIBuilder();
-        for (HttpRequestQueryParameter parameter : queryParameters) {
-            additionalQuery.addParameter(parameter.getName(), parameter.getValue());
+        if (queryParameters != null) {
+            for (HttpRequestQueryParameter parameter : queryParameters) {
+                additionalQuery.addParameter(parameter.getName(), parameter.getValue());
+            }
+        }
+        if (queryParametersMap != null) {
+            for (Map.Entry<String, String> entry : queryParametersMap.entrySet()) {
+                if (entry.getKey() == null) {
+                    throw new AbortException("Query parameter name in queryParametersMap must not be null");
+                }
+                additionalQuery.addParameter(entry.getKey(), entry.getValue());
+            }
         }
         return HttpClientUtil.appendEncodedQuery(url, additionalQuery.build().getRawQuery());
     }
