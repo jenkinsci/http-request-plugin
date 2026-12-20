@@ -63,8 +63,10 @@ Set any custom header that you require, enabling you to interact with APIs or we
 
 === Basic plugin features
 
-* Freestyle jobs can automatically include build parameters in the request. Pipeline can send selected parameters with `queryParameters`.
+* Freestyle jobs can automatically include build parameters in the request, or send selected query parameters using the Query parameters fields. Pipeline can send selected parameters with `queryParameters`.
 * Both Freestyle and Pipeline can save the response directly to a file.
+
+In Freestyle builders and post-build actions, explicit query parameter names and values are expanded using the build environment. They are appended to the existing URL after any automatically included build parameters.
 
 === Pipeline features
 
