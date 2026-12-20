@@ -1,3 +1,6 @@
 <div>
-    Specify a timeout value in seconds (default is 0 which implies no timeout).
+    Timeout in seconds for obtaining a connection, establishing the connection
+    (including the HTTPS handshake), and waiting for response data.
+    The default is 0, which disables these timeouts.
+    For an overall Pipeline deadline, wrap the request in the Pipeline <code>timeout</code> step.
 </div>

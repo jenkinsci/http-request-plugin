@@ -74,7 +74,7 @@
             </f:entry>
         </f:section>
         <f:section title="Response">
-            <f:entry field="timeout" title="Connection timeout" help="/plugin/http_request/help-timeout.html">
+            <f:entry field="timeout" title="HTTP timeout (seconds)" help="/plugin/http_request/help-timeout.html">
                 <f:number default="${descriptor.timeout}"/>
             </f:entry>
             <f:entry field="followRedirects" title="Follow redirects" help="/plugin/http_request/help-followRedirects.html">
