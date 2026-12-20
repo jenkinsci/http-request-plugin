@@ -1,8 +1,11 @@
 <div>
-	How response should be handled.<br/>
-	STRING(default) will transform the response in string.<br/>
-	NONE will close the response after the request and any output file handling. The returned content and content stream are null.<br/>
-	Content validation and console response logging use STRING to read the response text.<br/>
-	LEAVE_OPEN will not read the response content but leaves an open input stream to be read outside the job execution.
-	Using LEAVE_OPEN it is your responsibility to close it after use. 'response.close();'<br/>
+    Choose how the response body is handled:
+    <ul>
+        <li><code>STRING</code> (default) reads the response into memory as text.</li>
+        <li><code>NONE</code> closes the response after the request and any output file handling.
+            The returned content and content stream are null; the status and headers remain available.</li>
+        <li><code>LEAVE_OPEN</code> leaves the response stream open for the Pipeline to read when no output file is configured.
+            Always call <code>response.close()</code> after use, including when reading fails.</li>
+    </ul>
+    Content validation and console response-body logging override the selected handle with <code>STRING</code>.
 </div>
