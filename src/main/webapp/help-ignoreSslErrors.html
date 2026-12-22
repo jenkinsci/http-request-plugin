@@ -1,3 +1,6 @@
 <div>
-	If set to true a request with HTTPS will trust in the certificate even when it is invalid or expired.
+    Leave this option disabled to verify the HTTPS server's certificate and hostname.
+    Enabling it allows untrusted or expired certificates and can expose data to a server impersonating the intended destination.
+    For a private certificate authority (CA), use a Jenkins Certificate credential with
+    the CA certificate as a trusted entry in a password-protected PKCS12 keystore.
 </div>
