@@ -244,13 +244,23 @@ def response = httpRequest acceptType: 'APPLICATION_JSON', contentType: 'APPLICA
                            url: 'https://api.github.com/orgs/${orgName}'
 ----
 
-You can send a request with SSL error ignored
+*HTTPS certificate verification*
+
+Pipeline requests and new Freestyle jobs verify the server certificate by default.
+If the certificate comes from an untrusted issuer, has expired or does not match the hostname or IP address in the URL, the request fails before Jenkins receives an HTTP status.
+Changing `validResponseCodes` cannot override a TLS failure.
+
+If a service uses a private certificate authority (CA), add the CA certificate as a trusted entry in a password-protected PKCS12 keystore.
+Upload the keystore as a Jenkins *Certificate* credential and pass its ID to `authentication`.
 
 [source,groovy]
 ----
-def response = httpRequest ignoreSslErrors: true, responseHandle: 'NONE',
-                           url: 'https://api.github.com/orgs/${orgName}'
+def response = httpRequest authentication: 'internal-ca',
+                           url: 'https://service.example.com/health'
 ----
+
+WARNING: `ignoreSslErrors: true` accepts untrusted or expired certificates, which can expose data to an impersonator.
+Keep this option disabled in production. In Freestyle jobs saved before this option existed, check that *Ignore Ssl errors?* is set to *No*.
 
 You can send a request with http proxy
 
@@ -360,15 +370,9 @@ def response = httpRequest authentication: 'my-jenkins-credential-id',
                            url: 'https://api.github.com/user/jenkinsci'
 ----
 
-You can send an SSL request with authentication by user certificate;
-for a private CA, make sure to first add the CA certificate is as
-"Trusted", then add the user key along with certification chain up
-to same CA certificate, into your PKCS12 keystore file which you
-upload to Jenkins credentials, and you also must use a non-trivial
-password for that keystore. Keep in mind that for systems under test
-which create their own self-signed CA and HTTPS protection, you can
-programmatically create and upload the credentials, into a domain
-where the job has write access (its folder etc.)
+For mutual TLS, include the client private key and its certificate chain in a password-protected PKCS12 keystore alongside the trusted CA certificate.
+Upload the keystore as a Jenkins *Certificate* credential and use its ID for the request.
+If a test service generates its own CA, you can create the credential programmatically in a folder where the job has permission to manage credentials.
 
 [source,groovy]
 ----
